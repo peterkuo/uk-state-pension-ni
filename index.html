@@ -5,11 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="author" content="TaiOne">
   <meta name="theme-color" content="#f5f3ec">
-  <meta name="description" content="uk-state-pension-ni — a simple offline counter for phones, tablets and desktops.">
+  <meta name="description" content="UK State Pension NI Top-Up Calc — calculate payback years for buying missing Class 3 National Insurance years toward the 35-year full UK State Pension.">
   <meta property="og:type" content="website">
-  <meta property="og:title" content="uk-state-pension-ni">
-  <meta property="og:description" content="uk-state-pension-ni — a simple offline counter for phones, tablets and desktops.">
-  <title>uk-state-pension-ni</title>
+  <meta property="og:title" content="UK State Pension NI Top-Up Calc">
+  <meta property="og:description" content="Calculate payback years for buying missing Class 3 National Insurance years toward the 35-year full UK State Pension (GB 2026/27 rates).">
+  <title>UK State Pension NI Top-Up Calc</title>
   <!-- web:head -->
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./icons/app-192.png">
@@ -26,23 +26,153 @@
 <body>
   <main>
     <header>
-      <strong dir="ltr">uk-state-pension-ni</strong>
-      <small id="version" dir="ltr"></small>
-      <select id="language" aria-label="Language"></select>
-      <button id="help" aria-label="Help" aria-haspopup="dialog">?</button>
+      <div class="title-wrap">
+        <strong dir="ltr" data-text="appTitle">UK State Pension NI Top-Up Calc</strong>
+        <div class="meta-row">
+          <span class="region-badge" aria-label="United Kingdom only" data-text="regionTag">GB</span>
+          <small id="version" dir="ltr"></small>
+        </div>
+      </div>
+      <button id="help" type="button" aria-label="Help" aria-haspopup="dialog">?</button>
     </header>
-    <output id="value" dir="ltr">0</output>
-    <section dir="ltr">
-      <button id="subtract" aria-label="−1">−</button>
-      <button id="add" aria-label="+1">+</button>
+
+    <aside id="errorFallback" class="error-fallback" role="alert" hidden>
+      <span id="errorFallbackText">Something unexpected happened. Your inputs can be reset safely.</span>
+      <button id="reloadApp" type="button">Reset &amp; reload</button>
+    </aside>
+
+    <section class="card result-card" aria-live="polite">
+      <div class="card-head">
+        <span class="eyebrow" data-text="paybackEyebrow">Estimated payback period</span>
+        <span id="rateRuleBadge" class="rule-pill">2026/27 Class 3 · 1/35th</span>
+      </div>
+      <output id="paybackOut" class="hero-value" dir="ltr">2 yrs 8 mos</output>
+      <p id="paybackSub" class="hero-sub">32 months (2.67 yrs) of pension to recover cost</p>
+      <p id="statusNote" class="status-note" hidden></p>
+
+      <div class="metrics-grid">
+        <div class="metric">
+          <span class="metric-label" data-text="costLabel">Top-up cost</span>
+          <strong id="costOut" class="metric-val" dir="ltr">£2,870.40</strong>
+          <span id="costSub" class="metric-sub" dir="ltr">3 × £956.80/yr</span>
+        </div>
+        <div class="metric">
+          <span class="metric-label" data-text="gainLabel">Net pension uplift</span>
+          <strong id="gainYearOut" class="metric-val" dir="ltr">+£1,075.50/yr</strong>
+          <span id="gainWeekOut" class="metric-sub" dir="ltr">+£20.68/wk</span>
+        </div>
+        <div class="metric">
+          <span class="metric-label" data-text="profit20Label">20-year net gain</span>
+          <strong id="profit20Out" class="metric-val" dir="ltr">+£18,640</strong>
+          <span id="profit20Sub" class="metric-sub">After recouping cost</span>
+        </div>
+      </div>
+
+      <div class="progress-block">
+        <div class="progress-head">
+          <span data-text="projectedLabel">Projected pension</span>
+          <strong id="pensionOut" dir="ltr">£193.04/wk (£10,038/yr)</strong>
+        </div>
+        <div class="meter" role="img" aria-label="Qualifying years progress toward 35 years">
+          <span id="meterBase" class="meter-base"></span>
+          <span id="meterAdded" class="meter-added"></span>
+        </div>
+        <div class="progress-foot">
+          <span id="yearsProgress" dir="ltr">25 → 28 of 35 qualifying years</span>
+          <span id="fullPensionPct" dir="ltr">80.0% of full pension</span>
+        </div>
+      </div>
+
+      <div class="horizon-block">
+        <span class="horizon-title" data-text="horizonLabel">Cumulative net return after cost</span>
+        <div id="horizonGrid" class="horizon-grid" dir="ltr"></div>
+      </div>
     </section>
-    <button id="reset" data-text="clear">Clear</button>
+
+    <section class="card controls-card" aria-label="Calculator inputs">
+      <div class="control-row">
+        <div class="control-info">
+          <label for="currentYears" data-text="yearsOnRecordLabel">Qualifying years on record</label>
+          <small data-text="yearsOnRecordHint">Full new State Pension needs 35 years (10-year minimum).</small>
+        </div>
+        <div class="stepper">
+          <button id="yearsMinus" type="button" aria-label="Decrease qualifying years">−</button>
+          <input id="currentYears" type="number" min="0" max="35" step="1" inputmode="numeric" value="25">
+          <button id="yearsPlus" type="button" aria-label="Increase qualifying years">+</button>
+        </div>
+      </div>
+
+      <div class="control-row">
+        <div class="control-info">
+          <label for="yearsToBuy" data-text="yearsToBuyLabel">Missing Class 3 years to buy</label>
+          <small data-text="yearsToBuyHint">Each qualifying year adds 1/35th of the full weekly rate.</small>
+        </div>
+        <div class="stepper">
+          <button id="buyMinus" type="button" aria-label="Decrease years to buy">−</button>
+          <input id="yearsToBuy" type="number" min="1" max="35" step="1" inputmode="numeric" value="3">
+          <button id="buyPlus" type="button" aria-label="Increase years to buy">+</button>
+        </div>
+      </div>
+
+      <div class="control-stack">
+        <span class="field-label" data-text="taxBandLabel">Income tax in retirement</span>
+        <div class="segmented" role="group" aria-label="Income tax rate in retirement">
+          <button id="tax0" type="button" aria-pressed="true" data-text="taxBand0">0% (Non-taxpayer)</button>
+          <button id="tax20" type="button" aria-pressed="false" data-text="taxBand20">20% (Basic rate)</button>
+          <button id="tax40" type="button" aria-pressed="false" data-text="taxBand40">40% (Higher rate)</button>
+        </div>
+      </div>
+
+      <div class="control-split">
+        <div class="control-stack">
+          <span class="field-label" data-text="taxYearLabel">GOV.UK rate year</span>
+          <div class="segmented compact" role="group" aria-label="GOV.UK tax year rate">
+            <button id="rate2026" type="button" aria-pressed="true">2026/27 (£956.80)</button>
+            <button id="rate2025" type="button" aria-pressed="false">2025/26 (£923.00)</button>
+          </div>
+        </div>
+        <div class="control-stack">
+          <label class="field-label" for="customCost" data-text="customCostLabel">Custom total cost (£, optional)</label>
+          <input id="customCost" class="cost-input" type="number" min="0" max="100000" step="0.01" inputmode="decimal" placeholder="Auto (£2,870.40)">
+        </div>
+      </div>
+    </section>
+
+    <div class="actions">
+      <button id="share" type="button" class="primary-btn">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/>
+          <polyline points="16 6 12 2 8 6"/>
+          <line x1="12" y1="2" x2="12" y2="15"/>
+        </svg>
+        <span data-text="shareSummary">Share summary</span>
+      </button>
+      <button id="reset" type="button" class="secondary-btn" data-text="clear">Reset defaults</button>
+    </div>
+
+    <p class="disclaimer" data-text="disclaimerMain">Local estimate only — not financial, tax or pension advice. Uses GOV.UK 2026/27 rates (£241.30/wk full new State Pension; £18.40/wk Class 3 NI). Excludes pre-2016 COPE deductions, triple lock uprating and Pension Credit.</p>
   </main>
+
   <dialog aria-labelledby="guide">
     <form method="dialog">
       <h2 id="guide" data-text="help">Help</h2>
       <button id="close" aria-label="Close">×</button>
     </form>
+
+    <section class="help-section">
+      <h3 data-text="helpScopeTitle">Scope (United Kingdom · GB)</h3>
+      <p>This calculator estimates the breakeven payback period for buying voluntary <strong>Class 3 National Insurance (NI)</strong> years toward the <strong>UK new State Pension</strong>. All calculations stay on your device with zero uploads.</p>
+
+      <h3 data-text="helpHowTitle">How payback works</h3>
+      <p>Each full qualifying year adds <strong>1/35th</strong> of the full new State Pension. You normally need at least <strong>10 qualifying years</strong> to receive any State Pension, and <strong>35 years</strong> for the full amount. Because State Pension counts as taxable income, paying <strong>20% or 40%</strong> tax in retirement lengthens payback.</p>
+
+      <h3 data-text="helpRatesTitle">GOV.UK rate assumptions</h3>
+      <p><strong>2026/27 tax year:</strong> £241.30/wk full new State Pension (£12,547.60/yr over 52 weeks) and £18.40/wk Class 3 NI (£956.80/yr). <strong>2025/26 tax year:</strong> £230.25/wk pension (£11,973.00/yr) and £17.75/wk Class 3 NI (£923.00/yr). Use <strong>Custom total cost</strong> for partial-year gaps or historic year pricing.</p>
+
+      <h3 data-text="helpDisclaimerTitle">Important notice</h3>
+      <p><strong>For local estimation only — not regulated financial, tax or pension advice.</strong> Excludes pre-2016 contracting-out (COPE), triple lock uprating, Pension Credit interactions and historic-year pricing rules. Always check your official forecast on GOV.UK and contact the Future Pension Centre before paying HMRC.</p>
+    </section>
+
     <!-- web:install -->
     <button id="update" type="button" data-text="checkUpdate" hidden>Check for updates and install</button>
     <p data-text="browserUpdates"></p>

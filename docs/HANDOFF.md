@@ -1,41 +1,32 @@
-# uk-state-pension-ni 接手紀錄
+# uk-state-pension-ni 專案交接
 
-## 施工前查核與適用條件
+## 產品分類與地區標記
+- **類別**：**(A) 類硬法規／硬格式地區限定 App**
+- **地區代碼（ISO 3166-1 alpha-2）**：`GB`（`data-region="GB"`）
+- **版本狀態**：`v001 · Beta`（僅提供英國當地英文 `en-GB` 介面；公開清單 `tools/directory-names.json` 已填齊 18 語系簡短名稱並標明 UK）
 
-- 記錄查核日期、規範摘要、上次差異、適用要求及驗收證據。確認主要裝置、必要硬體、公開範圍、行動輸入、高頻手持、實物參考、Siri、多份安裝及啟動設定。
-- 逐項區分不適用、核准特例、暫緩、未驗收。記錄要求編號、原因、核准依據、限制、替代驗收與重新檢討時機。
+## 目標與使用情境
+- 協助英國（GB）納稅人與準退休族在數秒內估算補繳 Class 3 自願性國民保險（National Insurance）缺口年數的成本、每年／每週新增退休金淨額與回本年限（含 5/10/15/20 年累積淨報酬）。
+- 裝置優先：全裝置響應式（手機 `390×844` 首屏完整覆蓋＋單手拇指好按 ≥44×44px 步進與分節按鈕；桌機 `1280×800` 清晰單卡對齊）。
+- 隱私與離線：100% 本機計算、零上傳、零執行期 CDN，提供 `offline.html` 單檔離線下載（`Ctrl+S` / `⌘S`）與 PWA 離線快取。
 
-## 預覽編號
+## 法規依據與年度常數
+- **2026/27 英國稅務年度（預設）**：GOV.UK 全額 new State Pension `£241.30/wk`（`£12,547.60/yr`）；Class 3 voluntary NI `£18.40/wk`（`£956.80` / 52 週年）。
+- **2025/26 英國稅務年度**：GOV.UK 全額 new State Pension `£230.25/wk`（`£11,973.00/yr`）；Class 3 voluntary NI `£17.75/wk`（`£923.00` / 52 週年）。
+- 邏輯涵蓋：35 年全額上限警示、10 年最低請領門檻判斷與解鎖效應、退休所得稅邊際稅率（0% / 20% / 40%）、自訂部分年缺口總成本（Custom total cost £）。
+- 免責聲明：於主頁結果下方與「？」說明頁明示「僅供本機試算參考，非正式財務／稅務／退休金意見」，不含 2016 年前 COPE、Triple Lock 與 Pension Credit 交互計算。
 
-使用 node tools/prepare-preview.mjs 預先編號並重建離線檔，記錄正式版與本輪預覽號。反覆預覽、提交、重試及發布均沿用本輪號碼。
+## 檔案分工、版本與資料保存
+- `index.html` / `style.css` / `app.js`：主計算介面、URL `#` 參數還原與摘要分享、Top-Layer `popover="manual"` `#toast`（含 4.2 秒 Reset Undo）。
+- `locales.js`：英國英文（`en`）字典；`version.js`：`const RELEASE = 'v001';`；頁首顯示 `v001 · Beta by TaiOne`（不可點擊、可選取）。
+- `site.js` / `sw.js` / `download.js` / `versions.js`：PWA 雙快取隔離（browser 自動查版／installed 手動更新）、GoatCounter 線上計數（`/uk-state-pension-ni/`）、離線單檔下載與歷史版本。
+- 本機儲存鍵：`uk-state-pension-ni.state.v1`（`schemaVersion: 1`，包在 `try/catch` 內防損毀或無痕模式白屏）。
 
-## 歷史版本
+## 本機預覽、測試與驗收狀態
+- 預覽準備：`node tools/prepare-preview.mjs`
+- 單元與規格測試：`node --test tools/verify.mjs`
+- 共用庫靜態與煙霧測試：`node ..\webapp-kit\tools\stability-lint.mjs uk-state-pension-ni` 與 `node ..\webapp-kit\tools\stability-smoke.mjs uk-state-pension-ni`
+- 本地預覽：`node tools/preview.mjs`（預設 `http://127.0.0.1:4173/`）
 
-- 「？」→「歷史版本」按需讀取 history/index.json。先列最近三個較舊版本，可展開全部。開啟另分頁並只傳語言，下載相同的固定 HTML。各版本儲存鍵分開，不替換目前頁面或安裝版本，不快取整套歷史檔。
-- 發布前確認前次遠端提交對應成功發布的版本。tools/publish.mjs 在確認預覽號後以 tools/history.mjs 擷取該提交的 offline.html、版號與原始授權。首版空清單，往後只補缺版。回補前逐版核對推送或部署紀錄、授權及儲存方式。重大風險版列入 tools/blocked-versions.json，移除索引項目和對應檔案並驗證。
-
-## 正式站瀏覽統計
-
-- 使用 taione 的 GoatCounter，限定正式站 /uk-state-pension-ni/ 及其 index.html。線上頂層頁面可見時只計一次，僅傳固定路徑、固定標題及隨機防快取值。不載入第三方統計腳本。此設定取代先前統計相關紀錄，搜尋驗證維持原狀。
-- 執行 node --test tools/verify.mjs 檢查私人參數隔離及離線、預覽、其他路徑不計數。發布時另核對正式請求，後台收件須獨立確認。
-
-## 共用測試清單
-
-依 webapp-kit 的 publishing.md 把 uk-state-pension-ni 登記到所有 App 共用的 webApps.html。測試及發布後刷新該列，確認 Local 和 GitHub Pages 連結及版本。此處記錄是否已同步，私人網路位址只留在本機。
-
-## GitHub 公開目錄與頂端驗收
-
-- 填妥並核對 tools/directory-names.json 的 18 語系當地名稱，繁簡中文均須含中文。記錄各語系顯示與搜尋驗收。發布後記錄自動登錄結果、正式連結、目錄版號與 README 來源連結。只登錄公開網站，清單本身不自列。
-- 記錄重要控制項相對安全區的額外間距、手機和平板直橫向瀏覽器與主畫面頂端清晰度。分開記錄模擬與實機結果。
-
-## 專案狀態
-
-- 依 design.md 記錄螢幕鍵盤遮擋與捲動的實機結果、模擬結果及待測項目。以電腦和實體鍵盤為主時，記錄另行確認的行動輸入範圍。
-
-- 擬真工具記錄參考來源、機型與使用場景，分開記錄實物行為、經確認的數位延伸、調整原因及待討論事項。
-
-- 初始狀態為本機計數器示範。接下來實作真正的產品、各語系、正式圖示、功能測試與公開說明。
-- 執行指令見 README.md。主畫面圖示由 tools/icons.mjs 首次產生，後續切勿覆蓋自訂圖示。offline.html 由建置工具產生，須與來源一起提交。
-- GitHub 擁有者、可見性、Pages 網址、英文 About、SEO、網站地圖、GoatCounter、Google 驗證均待該產品確認。不要沿用其他網站的帳號、憑證或驗證碼。
-- 記錄使用者決策、共用規則變更、已執行的自動測試、模擬、實機驗證與待辦。依已確認的裝置與功能範圍驗收 iOS、iPadOS、Android、桌面、主畫面啟動、單檔下載及斷網重開。
-- 分別記錄瀏覽器每次開啟自動查版、獨立安裝版問號手動更新、快取隔離、單檔不更新、離線、失敗回復和各語系說明的驗收結果。不可在使用中強制重載。
+## GitHub、Pages 與公開清單狀態
+- 待完成本機驗收與 git commit 後依 `gh-throttle.mjs` 建倉 `peterkuo/uk-state-pension-ni`、啟用 GitHub Pages，並以 `publish-app.mjs uk-state-pension-ni --publish --queue` 投遞至 `webApps` 佇列（標記 `data-region="GB"`）。

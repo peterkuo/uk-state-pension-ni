@@ -1,6 +1,6 @@
 {
-  "name": "uk-state-pension-ni",
-  "short_name": "uk-state-pension-ni",
+  "name": "UK State Pension NI Top-Up Calc",
+  "short_name": "NI Top-Up Calc",
   "lang": "en",
   "start_url": "./",
   "scope": "./",

@@ -19,17 +19,14 @@ test('manual update instructions require a visible update control', () => {
   assert.doesNotMatch(read('offline.html'), /data-text="(?:updates|browserUpdates|downloadHelp)"/);
 });
 
-test('18 languages, complete labels and primary language fallback', () => {
-  assert.equal(Object.keys(messages).length,18);
-  for (const [lang, t] of Object.entries(messages)) {
-    assert.equal(detectLanguage([lang]),lang);
-    for (const field of Object.keys(messages.en)) assert.ok(t[field]?.trim(),lang+' '+field);
-    for (const [,field] of read('index.html').matchAll(/data-text="([^"]+)"/g)) assert.ok(t[field],field);
-  }
-  assert.equal(detectLanguage(['pl-PL','pt-BR']),'en');
-  assert.equal(detectLanguage(['zh-Hant-CN']),'zh-TW');
-  assert.equal(detectLanguage(['zh-Hans-HK']),'zh-CN');
-  assert.equal(detectLanguage([], 'fr-CA'),'fr');
+test('GB target-region English UI labels and fallback', () => {
+  assert.deepEqual(Object.keys(messages), ['en']);
+  const t = messages.en;
+  for (const field of Object.keys(t)) assert.ok(t[field]?.trim(), 'en ' + field);
+  for (const [, field] of read('index.html').matchAll(/data-text="([^"]+)"/g)) assert.ok(t[field], field);
+  assert.equal(detectLanguage(['en-GB']), 'en');
+  assert.equal(detectLanguage(['pl-PL', 'pt-BR']), 'en');
+  assert.equal(detectLanguage([], 'fr-CA'), 'en');
 });
 
 test('one portable file with same version and full license', () => {
@@ -82,9 +79,9 @@ test('Help distinguishes browser and installed updates from fixed offline files'
     assert.ok(t.updates.includes(t.checkUpdate) && t.downloadHelp.includes('HTML'));
     assert.ok(t.updates && t.browserUpdates && t.updates !== t.browserUpdates && t.fixedVersion.includes('HTML'));
   }
-  assert.equal(messages['zh-TW'].checkUpdate,'檢查更新並安裝');
+  assert.equal(messages.en.checkUpdate, 'Check for updates and install');
   assert.match(page, /<dialog\b(?:(?!<\/dialog>)[\s\S])*id="update"/);
-  assert.match(messages['zh-TW'].fixedVersion, /即使連網也不會自動更新/);
+  assert.match(messages.en.fixedVersion, /never updates itself/i);
 });
 
 test('a download keeps the blank HTML for the displayed release', async () => {
@@ -177,11 +174,12 @@ test('reserve extra space below the top inset', () => {
 
 test('localized public directory names', t => {
   const names = JSON.parse(read('tools/directory-names.json'));
-  assert.deepEqual(Object.keys(names).sort(), Object.keys(messages).sort());
+  const expectedLocales = 'en zh-TW zh-CN ja ko es pt fr de it ru tr ar hi bn id vi th'.split(' ').sort();
+  assert.deepEqual(Object.keys(names).sort(), expectedLocales);
   if (Object.values(names).every(name => name === '')) {
     return t.skip('Starter only. Fill all 18 names in tools/directory-names.json before publishing.');
   }
-  validateDirectoryNames(names);
+  validateDirectoryNames(names, 'uk-state-pension-ni');
 });
 
 test('browser launches advance independently from installed windows, including offline retries',async()=>{
@@ -344,4 +342,52 @@ test('interactive controls with ids in index.html are wired in scripts', () => {
     const wired = new RegExp(`(['"\`#])${escaped}\\b`).test(scripts);
     assert.ok(wired, `Orphan <${tag} id="${id}"> in index.html is never referenced by any script`);
   }
+});
+
+test('UK State Pension Class 3 NI payback calculations and edge cases', () => {
+  const { calculateBreakdown, parseHashState, buildHashState, formatPaybackDuration } = createRequire(import.meta.url)('../app.js');
+
+  // 1. Standard 2026/27 gross (0% tax): 25 -> 28 yrs, cost = 3 * £956.80 = £2,870.40, gain = 3/35 * £241.30 * 52 = £1,075.5086/yr
+  const base = calculateBreakdown({ currentYears: 25, yearsToBuy: 3, taxRate: 0, taxYear: 2026, customCost: null });
+  assert.equal(base.totalCost, 2870.40);
+  assert.equal(base.addedEffectiveYears, 3);
+  assert.ok(Math.abs(base.annualNetGain - 1075.508571) < 0.01);
+  assert.ok(Math.abs(base.paybackYears - 2.668877) < 0.001);
+  assert.equal(formatPaybackDuration(base.paybackMonths), '2 yrs 8 mos');
+
+  // 2. Basic-rate 20% tax slows payback from 2.67 yrs to 3.34 yrs
+  const tax20 = calculateBreakdown({ currentYears: 25, yearsToBuy: 3, taxRate: 20, taxYear: 2026, customCost: null });
+  assert.ok(Math.abs(tax20.paybackYears - (base.paybackYears / 0.8)) < 0.001);
+  assert.equal(formatPaybackDuration(tax20.paybackMonths), '3 yrs 4 mos');
+
+  // 3. 35-year cap: 33 existing + 5 bought -> only 2 years add pension
+  const capped = calculateBreakdown({ currentYears: 33, yearsToBuy: 5, taxRate: 0, taxYear: 2026, customCost: null });
+  assert.equal(capped.addedEffectiveYears, 2);
+  assert.equal(capped.wastedYears, 3);
+  assert.equal(capped.cappedAfter, 35);
+
+  // 4. Below 10-year minimum: 6 existing + 2 bought = 8 < 10 -> £0 added payout
+  const below10 = calculateBreakdown({ currentYears: 6, yearsToBuy: 2, taxRate: 0, taxYear: 2026, customCost: null });
+  assert.equal(below10.belowMinimum, true);
+  assert.equal(below10.annualNetGain, 0);
+  assert.equal(below10.paybackYears, Infinity);
+
+  // 5. Unlocking 10-year minimum: 8 existing + 2 bought = 10 -> unlocks all 10 years
+  const unlock = calculateBreakdown({ currentYears: 8, yearsToBuy: 2, taxRate: 0, taxYear: 2026, customCost: null });
+  assert.equal(unlock.unlockedMinimum, true);
+  assert.equal(unlock.addedEffectiveYears, 10);
+  assert.ok(unlock.paybackYears < 1);
+
+  // 6. Custom partial-year cost override & 2025/26 preset
+  const partial = calculateBreakdown({ currentYears: 20, yearsToBuy: 1, taxRate: 0, taxYear: 2025, customCost: 450 });
+  assert.equal(partial.totalCost, 450);
+  assert.equal(partial.isCustomCost, true);
+  assert.equal(partial.defaultCost, 923);
+
+  // 7. Hash round-trip and invalid clamping
+  const hash = buildHashState({ currentYears: 22, yearsToBuy: 4, taxRate: 40, taxYear: 2025, customCost: 1200.5 });
+  const parsed = parseHashState(hash);
+  assert.deepEqual(parsed, { schemaVersion: 1, currentYears: 22, yearsToBuy: 4, taxRate: 40, taxYear: 2025, customCost: 1200.5 });
+  const clamped = parseHashState('#years=99&buy=-5&tax=999&ty=1999&cost=-10');
+  assert.deepEqual(clamped, { schemaVersion: 1, currentYears: 35, yearsToBuy: 1, taxRate: 0, taxYear: 2026, customCost: null });
 });
