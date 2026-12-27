@@ -311,7 +311,7 @@ if (typeof document !== 'undefined') {
       ? `Custom quote (std ${formatGBP(calc.defaultCost, 2)})`
       : `${calc.state.yearsToBuy} × ${formatGBP(calc.costPerFullYear, 2)}/yr`;
 
-    el('gainYearOut').textContent = '+' + formatGBP(calc.annualNetGain, 2) + '/yr';
+    el('gainYearOut').textContent = '+' + formatGBP(calc.annualNetGain, 2);
     el('gainWeekOut').textContent = '+' + formatGBP(calc.weeklyNetGain, 2) + '/wk' + (calc.state.taxRate > 0 ? ' net' : '');
 
     const h20 = calc.horizons[calc.horizons.length - 1];

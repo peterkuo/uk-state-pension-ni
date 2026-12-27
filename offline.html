@@ -32,6 +32,9 @@
 }
 
 * { box-sizing: border-box; }
+@media screen {
+  [hidden] { display: none !important; }
+}
 
 /* Keep the backdrop full-bleed and the header below the upper blur. */
 :root { --top-gap: 40px; }
@@ -48,6 +51,7 @@ body {
   min-height: 100vh;
   min-height: 100dvh;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   justify-items: center;
 }
 
@@ -55,6 +59,7 @@ main {
   width: min(100%, 42rem);
   min-width: 0;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
   align-content: start;
 }
@@ -159,6 +164,7 @@ button:disabled { opacity: 0.52; cursor: not-allowed; }
   border-radius: 16px;
   padding: 14px 16px;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
 }
 
@@ -246,7 +252,8 @@ button:disabled { opacity: 0.52; cursor: not-allowed; }
   font-size: 1rem;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
+  white-space: nowrap;
+  overflow-wrap: normal;
 }
 
 .metric-sub {
@@ -389,6 +396,7 @@ button:disabled { opacity: 0.52; cursor: not-allowed; }
 
 .control-stack {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 6px;
   min-width: 0;
 }
@@ -562,9 +570,11 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 }
 
 @media (max-width: 560px) {
-  .metrics-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
-  .metric { padding: 8px 7px; }
-  .metric-val { font-size: 0.9rem; }
+  .card { padding: 14px 12px; }
+  .metrics-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
+  .metric { padding: 8px 6px; }
+  .metric-label { font-size: 0.72rem; }
+  .metric-val { font-size: clamp(0.72rem, 3.2vw, 0.9rem); }
   .control-split { grid-template-columns: 1fr; }
   .segmented button { font-size: 0.78rem; padding: 6px 4px; }
 }
@@ -613,12 +623,12 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
           <span id="costSub" class="metric-sub" dir="ltr">3 × £956.80/yr</span>
         </div>
         <div class="metric">
-          <span class="metric-label" data-text="gainLabel">Net pension uplift</span>
-          <strong id="gainYearOut" class="metric-val" dir="ltr">+£1,075.50/yr</strong>
+          <span class="metric-label" data-text="gainLabel">Net uplift / yr</span>
+          <strong id="gainYearOut" class="metric-val" dir="ltr">+£1,075.50</strong>
           <span id="gainWeekOut" class="metric-sub" dir="ltr">+£20.68/wk</span>
         </div>
         <div class="metric">
-          <span class="metric-label" data-text="profit20Label">20-year net gain</span>
+          <span class="metric-label" data-text="profit20Label">20-yr net gain</span>
           <strong id="profit20Out" class="metric-val" dir="ltr">+£18,640</strong>
           <span id="profit20Sub" class="metric-sub">After recouping cost</span>
         </div>
@@ -733,6 +743,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
     <footer>
       <p data-text="author"></p>
       <div class="footer-links">
+        <a id="moreApps" href="https://peterkuo.github.io/webApps/" target="_blank" rel="noopener noreferrer" data-text="moreApps">More apps by TaiOne ↗</a>
         <a id="feedback" href="https://peterkuo.github.io/webApps/feedback/?app=uk-state-pension-ni&amp;lang=en" target="_blank" rel="noopener noreferrer" data-text="feedback">Report issue / suggestion / wish</a>
         <details dir="ltr" lang="en"><summary>© 2026 TaiOne · MIT License</summary><pre>MIT License
 
@@ -760,7 +771,7 @@ SOFTWARE.</pre></details>
   </dialog>
   <div id="toast" popover="manual" role="status" aria-live="polite"></div>
 <script>
-const RELEASE = 'v001';
+const RELEASE = 'v002';
 </script>
 <script>
 'use strict';
@@ -790,6 +801,7 @@ const messages = {
     "downloadHelp": "Save the current version as an offline HTML file. This does not update the installed app. Download again for a newer version.",
     "fixedVersion": "The HTML file never updates itself, even online. Download it again for a newer version.",
     "author": "TaiOne sounds like Taiwan. If these little tools make your day a bit easier, I hope they’ll bring Taiwan a little closer to your heart.",
+    "moreApps": "More apps by TaiOne ↗",
     "feedback": "Report issue / suggestion / wish",
     "clear": "Reset defaults",
     "checkUpdate": "Check for updates and install",
@@ -802,8 +814,8 @@ const messages = {
     "regionTag": "GB",
     "paybackEyebrow": "Estimated payback period",
     "costLabel": "Top-up cost",
-    "gainLabel": "Net pension uplift",
-    "profit20Label": "20-year net gain",
+    "gainLabel": "Net uplift / yr",
+    "profit20Label": "20-yr net gain",
     "projectedLabel": "Projected pension",
     "horizonLabel": "Cumulative net return after cost",
     "yearsOnRecordLabel": "Qualifying years on record",
@@ -1157,7 +1169,7 @@ if (typeof document !== 'undefined') {
       ? `Custom quote (std ${formatGBP(calc.defaultCost, 2)})`
       : `${calc.state.yearsToBuy} × ${formatGBP(calc.costPerFullYear, 2)}/yr`;
 
-    el('gainYearOut').textContent = '+' + formatGBP(calc.annualNetGain, 2) + '/yr';
+    el('gainYearOut').textContent = '+' + formatGBP(calc.annualNetGain, 2);
     el('gainWeekOut').textContent = '+' + formatGBP(calc.weeklyNetGain, 2) + '/wk' + (calc.state.taxRate > 0 ? ' net' : '');
 
     const h20 = calc.horizons[calc.horizons.length - 1];

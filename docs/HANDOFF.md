@@ -3,7 +3,7 @@
 ## 產品分類與地區標記
 - **類別**：**(A) 類硬法規／硬格式地區限定 App**
 - **地區代碼（ISO 3166-1 alpha-2）**：`GB`（`data-region="GB"`）
-- **版本狀態**：`v001 · Beta`（僅提供英國當地英文 `en-GB` 介面；公開清單 `tools/directory-names.json` 已填齊 18 語系簡短名稱並標明 UK）
+- **版本狀態**：`v002 · Beta`（僅提供英國當地英文 `en-GB` 介面；公開清單 `tools/directory-names.json` 已填齊 18 語系簡短名稱並標明 UK）
 
 ## 目標與使用情境
 - 協助英國（GB）納稅人與準退休族在數秒內估算補繳 Class 3 自願性國民保險（National Insurance）缺口年數的成本、每年／每週新增退休金淨額與回本年限（含 5/10/15/20 年累積淨報酬）。
@@ -18,15 +18,17 @@
 
 ## 檔案分工、版本與資料保存
 - `index.html` / `style.css` / `app.js`：主計算介面、URL `#` 參數還原與摘要分享、Top-Layer `popover="manual"` `#toast`（含 4.2 秒 Reset Undo）。
-- `locales.js`：英國英文（`en`）字典；`version.js`：`const RELEASE = 'v001';`；頁首顯示 `v001 · Beta by TaiOne`（不可點擊、可選取）。
+- `locales.js`：英國英文（`en`）字典；`version.js`：`const RELEASE = 'v002';`；頁首顯示 `v002 · Beta by TaiOne`（不可點擊、可選取）。
 - `site.js` / `sw.js` / `download.js` / `versions.js`：PWA 雙快取隔離（browser 自動查版／installed 手動更新）、GoatCounter 線上計數（`/uk-state-pension-ni/`）、離線單檔下載與歷史版本。
 - 本機儲存鍵：`uk-state-pension-ni.state.v1`（`schemaVersion: 1`，包在 `try/catch` 內防損毀或無痕模式白屏）。
 
 ## 本機預覽、測試與驗收狀態
 - 預覽準備：`node tools/prepare-preview.mjs`
-- 單元與規格測試：`node --test tools/verify.mjs`
-- 共用庫靜態與煙霧測試：`node ..\webapp-kit\tools\stability-lint.mjs uk-state-pension-ni` 與 `node ..\webapp-kit\tools\stability-smoke.mjs uk-state-pension-ni`
+- 單元與規格測試：`node --test tools/verify.mjs`（`v002`：20 / 20 PASS）
+- 共用庫靜態與煙霧測試：`node ..\webapp-kit\tools\stability-lint.mjs uk-state-pension-ni`（0 error, 0 warn）與 `node ..\webapp-kit\tools\stability-smoke.mjs uk-state-pension-ni`（8 / 8 gates PASS）
+- 體檢紀錄：見 [docs/REVIEW.md](REVIEW.md)
 - 本地預覽：`node tools/preview.mjs`（預設 `http://127.0.0.1:4173/`）
 
 ## GitHub、Pages 與公開清單狀態
-- 待完成本機驗收與 git commit 後依 `gh-throttle.mjs` 建倉 `peterkuo/uk-state-pension-ni`、啟用 GitHub Pages，並以 `publish-app.mjs uk-state-pension-ni --publish --queue` 投遞至 `webApps` 佇列（標記 `data-region="GB"`）。
+- 遠端儲存庫：`origin` 指向 `https://github.com/peterkuo/uk-state-pension-ni.git`（`main` 分支）。
+- `2026-12-27` `v002` 依 `R162` 授權修繕並自動提交推送 `origin main`，並投遞 `directory-queue.mjs enqueue uk-state-pension-ni`（標記 `data-region="GB"`）。

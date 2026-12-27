@@ -32,7 +32,8 @@
 - `2026-12-26`｜主頁頂列移除冗餘語系下拉選單（因 GB 僅提供 `en-GB`），改為低調 `GB` 地區徽章＋`v001 · Beta by TaiOne`＋`?` 鈕，騰出手機首屏空間。
 
 ### 踩坑與解法
-- （建案初版，持續累積）
+- `2026-12-27`｜手機三欄 KPI 數字折行｜`390×844` 三欄卡片每格可用寬度僅 ~95px，將 `/yr` 黏在數字後（`+£1,075.50/yr`）會導致折行；改將單位移至標籤（`Net uplift / yr`），配合 `white-space: nowrap` 與手機字級 `clamp(0.72rem, 3.2vw, 0.9rem)` 後即使 `0→35 yrs` 最大值（`+£12,547.60`）亦保持單行無溢位。
+- `2026-12-27`｜`R105` 與 `R110` 離線白名單｜補 `@media screen { [hidden] { display: none !important; } }` 避免干擾 `@media print`，並在 `tools/history.mjs` 與 `tools/verify.mjs` 同步放行 `#moreApps` 精確連結 `https://peterkuo.github.io/webApps/`。
 
 ### 🚫 故意不做／已否決方案
 - `2026-12-26`｜不直接計算 2016 年前 Contracting Out（COPE）與 Triple Lock 複利預測，以免缺乏官方個人起始金額資料造成誤導，改以文字清楚說明限制並引導查詢 GOV.UK 官方預測。
