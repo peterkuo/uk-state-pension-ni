@@ -63,7 +63,8 @@ const messages = {
     "helpRatesTitle": "GOV.UK rate assumptions",
     "helpRatesBody": "2026/27 tax year: £241.30/wk full new State Pension (£12,547.60/yr over 52 weeks) and £18.40/wk Class 3 NI (£956.80/yr). 2025/26 tax year: £230.25/wk pension (£11,973.00/yr) and £17.75/wk Class 3 NI (£923.00/yr). Use Custom total cost for partial-year gaps or historic year pricing.",
     "helpDisclaimerTitle": "Important notice",
-    "helpDisclaimerBody": "Figures are for local estimation only and are not regulated financial, tax or pension advice. Always check your State Pension forecast on GOV.UK and contact the Future Pension Centre before paying voluntary contributions to HMRC."
+    "helpDisclaimerBody": "Figures are for local estimation only and are not regulated financial, tax or pension advice. Always check your State Pension forecast on GOV.UK and contact the Future Pension Centre before paying voluntary contributions to HMRC.",
+    "shareApp": "Share this app"
   }
 };
 
