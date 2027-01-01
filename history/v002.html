@@ -1,0 +1,1342 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; base-uri 'none'; form-action 'none'">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="author" content="TaiOne">
+  <meta name="theme-color" content="#f5f3ec">
+  <meta name="description" content="UK State Pension NI Top-Up Calc — calculate payback years for buying missing Class 3 National Insurance years toward the 35-year full UK State Pension.">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="UK State Pension NI Top-Up Calc">
+  <meta property="og:description" content="Calculate payback years for buying missing Class 3 National Insurance years toward the 35-year full UK State Pension (GB 2026/27 rates).">
+  <title>UK State Pension NI Top-Up Calc</title>
+  <meta name="robots" content="noindex">
+  <style>
+:root {
+  --bg: #f5f3ec;
+  --surface: #fffef9;
+  --surface-muted: #eeece3;
+  --ink: #2c382f;
+  --muted: #556158;
+  --accent: #345747;
+  --accent-soft: #dce5df;
+  --line: #dcd9ce;
+  --warn-bg: #f6efe0;
+  --warn-border: #d9be83;
+  --warn-ink: #5d400f;
+  --radius: 14px;
+  --tap-min: 44px;
+  font: 100%/1.45 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  background: var(--bg);
+  color: var(--ink);
+}
+
+* { box-sizing: border-box; }
+@media screen {
+  [hidden] { display: none !important; }
+}
+
+/* Keep the backdrop full-bleed and the header below the upper blur. */
+:root { --top-gap: 40px; }
+@supports (height: 1svh) {
+  :root { --top-gap: clamp(32px, 5svh, 58px); }
+}
+@media (max-height: 500px) {
+  :root { --top-gap: 24px; }
+}
+
+body {
+  margin: 0;
+  padding: calc(env(safe-area-inset-top, 0px) + var(--top-gap)) max(14px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+}
+
+main {
+  width: min(100%, 42rem);
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  align-content: start;
+}
+
+header {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.title-wrap {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.title-wrap strong {
+  font-size: 1.05rem;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+}
+
+.meta-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.region-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: var(--surface-muted);
+  border: 1px solid var(--line);
+  font-size: 0.72rem;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  color: var(--ink);
+}
+
+#version {
+  font-size: 0.82rem;
+  color: var(--muted);
+  user-select: text;
+}
+
+#version .byline {
+  color: var(--muted);
+  opacity: 0.86;
+}
+
+button, #offline {
+  min-width: var(--tap-min);
+  min-height: var(--tap-min);
+  font: inherit;
+  border: 0;
+  border-radius: 12px;
+  background: var(--surface-muted);
+  color: inherit;
+  padding: 8px 12px;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: background-color 0.12s ease, filter 0.12s ease;
+}
+
+button:active { filter: brightness(0.92); }
+button:disabled { opacity: 0.52; cursor: not-allowed; }
+:focus-visible { outline: 3px solid #246454; outline-offset: 2px; }
+
+#help {
+  flex: 0 0 auto;
+  width: 44px;
+  height: 44px;
+  font-weight: 650;
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.error-fallback {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: var(--radius);
+  background: var(--warn-bg);
+  border: 1px solid var(--warn-border);
+  color: var(--warn-ink);
+  font-size: 0.9rem;
+}
+
+.error-fallback[hidden] { display: none; }
+
+.card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 14px 16px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+
+.card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.eyebrow {
+  font-size: 0.74rem;
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.rule-pill {
+  font-size: 0.76rem;
+  font-weight: 550;
+  color: var(--accent);
+  background: var(--accent-soft);
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-variant-numeric: tabular-nums;
+}
+
+.hero-value {
+  display: block;
+  font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  font-size: clamp(1.9rem, 6vw, 2.75rem);
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+
+.hero-sub {
+  margin: -4px 0 0;
+  font-size: 0.9rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.status-note {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--warn-bg);
+  border: 1px solid var(--warn-border);
+  color: var(--warn-ink);
+  font-size: 0.86rem;
+  line-height: 1.4;
+}
+
+.status-note[hidden] { display: none; }
+
+.metrics-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  padding-top: 4px;
+}
+
+.metric {
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 9px 10px;
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.metric-label {
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+.metric-val {
+  font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  font-size: 1rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
+
+.metric-sub {
+  font-size: 0.76rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.progress-block {
+  display: grid;
+  gap: 6px;
+}
+
+.progress-head, .progress-foot {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.82rem;
+  color: var(--muted);
+  flex-wrap: wrap;
+}
+
+.progress-head strong {
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.meter {
+  height: 10px;
+  border-radius: 999px;
+  background: var(--surface-muted);
+  overflow: hidden;
+  display: flex;
+}
+
+.meter-base {
+  height: 100%;
+  background: var(--ink);
+  transition: width 0.16s ease;
+}
+
+.meter-added {
+  height: 100%;
+  background: var(--accent);
+  opacity: 0.75;
+  transition: width 0.16s ease;
+}
+
+.horizon-block {
+  display: grid;
+  gap: 6px;
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+}
+
+.horizon-title {
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.horizon-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.horizon-item {
+  background: var(--bg);
+  border-radius: 10px;
+  padding: 6px 8px;
+  display: grid;
+  gap: 1px;
+  text-align: center;
+}
+
+.horizon-item span {
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+
+.horizon-item strong {
+  font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  font-size: 0.86rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.control-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.control-info {
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.control-info label, .field-label {
+  font-size: 0.92rem;
+  font-weight: 600;
+}
+
+.control-info small {
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.stepper {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.stepper button {
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  font-size: 1.25rem;
+  font-weight: 600;
+  display: grid;
+  place-items: center;
+}
+
+.stepper input {
+  width: 58px;
+  height: 44px;
+  text-align: center;
+  font: 600 1.05rem/1 ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg);
+  color: var(--ink);
+  padding: 0 4px;
+}
+
+.control-stack {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  min-width: 0;
+}
+
+.control-split {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  align-items: end;
+}
+
+.segmented {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.segmented.compact {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.segmented button {
+  min-height: 44px;
+  padding: 6px 8px;
+  font-size: 0.84rem;
+  font-weight: 550;
+  background: var(--bg);
+  border: 1px solid var(--line);
+}
+
+.segmented button[aria-pressed="true"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fffef9;
+}
+
+.cost-input {
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 10px;
+  font: 600 0.95rem/1.2 ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg);
+  color: var(--ink);
+}
+
+.actions {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr;
+  gap: 10px;
+}
+
+.primary-btn {
+  background: var(--accent);
+  color: #fffef9;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.secondary-btn {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  font-weight: 550;
+}
+
+.disclaimer {
+  margin: 0;
+  font-size: 0.78rem;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+dialog {
+  color: inherit;
+  width: min(92vw, 30rem);
+  max-height: 86dvh;
+  overflow: auto;
+  border: 0;
+  border-radius: 18px;
+  background: var(--surface);
+  padding: 20px;
+}
+
+dialog::backdrop { background: #262d294d; }
+
+dialog form {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+h2 { margin: 0; }
+h3 { margin: 1rem 0 0.25rem; font-size: 0.98rem; }
+p { margin-top: 0.25rem; }
+
+.help-section p {
+  font-size: 0.92rem;
+  line-height: 1.5;
+}
+
+#offline { display: block; margin-top: 1rem; text-align: center; text-decoration: none; }
+footer { border-top: 1px solid #d3d3c9; margin-top: 1.5rem; padding-top: 1rem; font-size: 0.92rem; }
+.footer-links { display: flex; flex-direction: column; align-items: flex-start; gap: 0.25rem; }
+.footer-links a { min-height: 44px; display: inline-flex; align-items: center; }
+footer a, summary { color: #345747; cursor: pointer; }
+pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+#update[hidden] { display: none; }
+#update { max-width: 100%; padding: 8px 12px; border-radius: 10px; background: #e5e5dc; overflow-wrap: anywhere; }
+#update:disabled { opacity: 0.6; }
+#updateStatus:not(:empty) { display: block; margin-block: 6px; font-size: 0.94rem; }
+#offline { overflow-wrap: anywhere; }
+
+#versions { margin-block: 1rem; border-block: 1px solid var(--line, #d3d3c9); overflow-wrap: anywhere; }
+#versions summary { display: list-item; margin: 0; padding-block: 12px; min-height: 46px; font-weight: 600; cursor: pointer; }
+#versions[open] { padding-bottom: 10px; }
+#versions p { margin: 6px 0 12px; font-size: 0.94rem; line-height: 1.5; }
+.current-version { font-weight: 600; }
+#pastVersions { list-style: none; padding: 0; margin: 0; }
+#pastVersions li { display: flex; align-items: center; gap: 6px; padding: 8px 0; border-top: 1px solid var(--line, #d3d3c9); flex-wrap: wrap; }
+#pastVersions div { flex: 1 0 6rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+#pastVersions time { display: block; font-weight: 400; font-size: 0.85rem; color: var(--muted, inherit); }
+#pastVersions a, #allVersions { display: flex; align-items: center; justify-content: center; font: inherit; color: inherit; background: var(--surface-muted, #e5e5dc); text-decoration: none; padding: 8px 12px; border-radius: 12px; min-width: 48px; min-height: 44px; text-align: center; touch-action: manipulation; }
+#pastVersions span { display: flex; flex-wrap: wrap; gap: 6px; flex: 2 0 max-content; max-width: 100%; }
+#pastVersions a { flex: 1 0 auto; min-width: 4rem; max-width: 100%; overflow-wrap: break-word; }
+#allVersions { width: 100%; margin-top: 4px; cursor: pointer; }
+#versions [hidden] { display: none; }
+#versions :focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
+#pastVersions a:active { opacity: 0.72; }
+
+/* Top-positioned toast avoids occluding bottom thumb buttons and works inside <dialog> via Top Layer. */
+#toast {
+  position: fixed;
+  inset: calc(env(safe-area-inset-top, 0px) + 10px) auto auto 50%;
+  transform: translateX(-50%);
+  margin: 0;
+  padding: 9px 14px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--surface);
+  font-size: 0.9rem;
+  max-width: min(92vw, 26rem);
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  box-shadow: 0 6px 20px #0003;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.18s ease;
+}
+
+#toast:popover-open, #toast.show { opacity: 1; pointer-events: auto; }
+#toast:not(:popover-open):not(.show) { display: none; }
+
+.toast-undo {
+  min-width: 44px;
+  min-height: 36px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 0.84rem;
+  font-weight: 650;
+}
+
+@media (max-width: 560px) {
+  .card { padding: 14px 12px; }
+  .metrics-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
+  .metric { padding: 8px 6px; }
+  .metric-label { font-size: 0.72rem; }
+  .metric-val { font-size: clamp(0.72rem, 3.2vw, 0.9rem); }
+  .control-split { grid-template-columns: 1fr; }
+  .segmented button { font-size: 0.78rem; padding: 6px 4px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+</style>
+</head>
+<body>
+  <main>
+    <header>
+      <div class="title-wrap">
+        <strong dir="ltr" data-text="appTitle">UK State Pension NI Top-Up Calc</strong>
+        <div class="meta-row">
+          <span class="region-badge" aria-label="United Kingdom only" data-text="regionTag">GB</span>
+          <small id="version" dir="ltr"></small>
+        </div>
+      </div>
+      <button id="help" type="button" aria-label="Help" aria-haspopup="dialog">?</button>
+    </header>
+
+    <aside id="errorFallback" class="error-fallback" role="alert" hidden>
+      <span id="errorFallbackText">Something unexpected happened. Your inputs can be reset safely.</span>
+      <button id="reloadApp" type="button">Reset &amp; reload</button>
+    </aside>
+
+    <section class="card result-card" aria-live="polite">
+      <div class="card-head">
+        <span class="eyebrow" data-text="paybackEyebrow">Estimated payback period</span>
+        <span id="rateRuleBadge" class="rule-pill">2026/27 Class 3 · 1/35th</span>
+      </div>
+      <output id="paybackOut" class="hero-value" dir="ltr">2 yrs 8 mos</output>
+      <p id="paybackSub" class="hero-sub">32 months (2.67 yrs) of pension to recover cost</p>
+      <p id="statusNote" class="status-note" hidden></p>
+
+      <div class="metrics-grid">
+        <div class="metric">
+          <span class="metric-label" data-text="costLabel">Top-up cost</span>
+          <strong id="costOut" class="metric-val" dir="ltr">£2,870.40</strong>
+          <span id="costSub" class="metric-sub" dir="ltr">3 × £956.80/yr</span>
+        </div>
+        <div class="metric">
+          <span class="metric-label" data-text="gainLabel">Net uplift / yr</span>
+          <strong id="gainYearOut" class="metric-val" dir="ltr">+£1,075.50</strong>
+          <span id="gainWeekOut" class="metric-sub" dir="ltr">+£20.68/wk</span>
+        </div>
+        <div class="metric">
+          <span class="metric-label" data-text="profit20Label">20-yr net gain</span>
+          <strong id="profit20Out" class="metric-val" dir="ltr">+£18,640</strong>
+          <span id="profit20Sub" class="metric-sub">After recouping cost</span>
+        </div>
+      </div>
+
+      <div class="progress-block">
+        <div class="progress-head">
+          <span data-text="projectedLabel">Projected pension</span>
+          <strong id="pensionOut" dir="ltr">£193.04/wk (£10,038/yr)</strong>
+        </div>
+        <div class="meter" role="img" aria-label="Qualifying years progress toward 35 years">
+          <span id="meterBase" class="meter-base"></span>
+          <span id="meterAdded" class="meter-added"></span>
+        </div>
+        <div class="progress-foot">
+          <span id="yearsProgress" dir="ltr">25 → 28 of 35 qualifying years</span>
+          <span id="fullPensionPct" dir="ltr">80.0% of full pension</span>
+        </div>
+      </div>
+
+      <div class="horizon-block">
+        <span class="horizon-title" data-text="horizonLabel">Cumulative net return after cost</span>
+        <div id="horizonGrid" class="horizon-grid" dir="ltr"></div>
+      </div>
+    </section>
+
+    <section class="card controls-card" aria-label="Calculator inputs">
+      <div class="control-row">
+        <div class="control-info">
+          <label for="currentYears" data-text="yearsOnRecordLabel">Qualifying years on record</label>
+          <small data-text="yearsOnRecordHint">Full new State Pension needs 35 years (10-year minimum).</small>
+        </div>
+        <div class="stepper">
+          <button id="yearsMinus" type="button" aria-label="Decrease qualifying years">−</button>
+          <input id="currentYears" type="number" min="0" max="35" step="1" inputmode="numeric" value="25">
+          <button id="yearsPlus" type="button" aria-label="Increase qualifying years">+</button>
+        </div>
+      </div>
+
+      <div class="control-row">
+        <div class="control-info">
+          <label for="yearsToBuy" data-text="yearsToBuyLabel">Missing Class 3 years to buy</label>
+          <small data-text="yearsToBuyHint">Each qualifying year adds 1/35th of the full weekly rate.</small>
+        </div>
+        <div class="stepper">
+          <button id="buyMinus" type="button" aria-label="Decrease years to buy">−</button>
+          <input id="yearsToBuy" type="number" min="1" max="35" step="1" inputmode="numeric" value="3">
+          <button id="buyPlus" type="button" aria-label="Increase years to buy">+</button>
+        </div>
+      </div>
+
+      <div class="control-stack">
+        <span class="field-label" data-text="taxBandLabel">Income tax in retirement</span>
+        <div class="segmented" role="group" aria-label="Income tax rate in retirement">
+          <button id="tax0" type="button" aria-pressed="true" data-text="taxBand0">0% (Non-taxpayer)</button>
+          <button id="tax20" type="button" aria-pressed="false" data-text="taxBand20">20% (Basic rate)</button>
+          <button id="tax40" type="button" aria-pressed="false" data-text="taxBand40">40% (Higher rate)</button>
+        </div>
+      </div>
+
+      <div class="control-split">
+        <div class="control-stack">
+          <span class="field-label" data-text="taxYearLabel">GOV.UK rate year</span>
+          <div class="segmented compact" role="group" aria-label="GOV.UK tax year rate">
+            <button id="rate2026" type="button" aria-pressed="true">2026/27 (£956.80)</button>
+            <button id="rate2025" type="button" aria-pressed="false">2025/26 (£923.00)</button>
+          </div>
+        </div>
+        <div class="control-stack">
+          <label class="field-label" for="customCost" data-text="customCostLabel">Custom total cost (£, optional)</label>
+          <input id="customCost" class="cost-input" type="number" min="0" max="100000" step="0.01" inputmode="decimal" placeholder="Auto (£2,870.40)">
+        </div>
+      </div>
+    </section>
+
+    <div class="actions">
+      <button id="share" type="button" class="primary-btn">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/>
+          <polyline points="16 6 12 2 8 6"/>
+          <line x1="12" y1="2" x2="12" y2="15"/>
+        </svg>
+        <span data-text="shareSummary">Share summary</span>
+      </button>
+      <button id="reset" type="button" class="secondary-btn" data-text="clear">Reset defaults</button>
+    </div>
+
+    <p class="disclaimer" data-text="disclaimerMain">Local estimate only — not financial, tax or pension advice. Uses GOV.UK 2026/27 rates (£241.30/wk full new State Pension; £18.40/wk Class 3 NI). Excludes pre-2016 COPE deductions, triple lock uprating and Pension Credit.</p>
+  </main>
+
+  <dialog aria-labelledby="guide">
+    <form method="dialog">
+      <h2 id="guide" data-text="help">Help</h2>
+      <button id="close" aria-label="Close">×</button>
+    </form>
+
+    <section class="help-section">
+      <h3 data-text="helpScopeTitle">Scope (United Kingdom · GB)</h3>
+      <p>This calculator estimates the breakeven payback period for buying voluntary <strong>Class 3 National Insurance (NI)</strong> years toward the <strong>UK new State Pension</strong>. All calculations stay on your device with zero uploads.</p>
+
+      <h3 data-text="helpHowTitle">How payback works</h3>
+      <p>Each full qualifying year adds <strong>1/35th</strong> of the full new State Pension. You normally need at least <strong>10 qualifying years</strong> to receive any State Pension, and <strong>35 years</strong> for the full amount. Because State Pension counts as taxable income, paying <strong>20% or 40%</strong> tax in retirement lengthens payback.</p>
+
+      <h3 data-text="helpRatesTitle">GOV.UK rate assumptions</h3>
+      <p><strong>2026/27 tax year:</strong> £241.30/wk full new State Pension (£12,547.60/yr over 52 weeks) and £18.40/wk Class 3 NI (£956.80/yr). <strong>2025/26 tax year:</strong> £230.25/wk pension (£11,973.00/yr) and £17.75/wk Class 3 NI (£923.00/yr). Use <strong>Custom total cost</strong> for partial-year gaps or historic year pricing.</p>
+
+      <h3 data-text="helpDisclaimerTitle">Important notice</h3>
+      <p><strong>For local estimation only — not regulated financial, tax or pension advice.</strong> Excludes pre-2016 contracting-out (COPE), triple lock uprating, Pension Credit interactions and historic-year pricing rules. Always check your official forecast on GOV.UK and contact the Future Pension Centre before paying HMRC.</p>
+    </section>
+
+    <p data-text="fixedVersion"></p>
+    <footer>
+      <p data-text="author"></p>
+      <div class="footer-links">
+        <a id="moreApps" href="https://peterkuo.github.io/webApps/" target="_blank" rel="noopener noreferrer" data-text="moreApps">More apps by TaiOne ↗</a>
+        <a id="feedback" href="https://peterkuo.github.io/webApps/feedback/?app=uk-state-pension-ni&amp;lang=en" target="_blank" rel="noopener noreferrer" data-text="feedback">Report issue / suggestion / wish</a>
+        <details dir="ltr" lang="en"><summary>© 2026 TaiOne · MIT License</summary><pre>MIT License
+
+Copyright (c) 2026 TaiOne
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.</pre></details>
+      </div>
+    </footer>
+  </dialog>
+  <div id="toast" popover="manual" role="status" aria-live="polite"></div>
+<script>
+const RELEASE = 'v002';
+</script>
+<script>
+'use strict';
+
+// Class (A) hard region-limited app (GB): target-region British English (en-GB) UI only during Beta.
+const messages = {
+  "en": {
+    "name": "English (UK)",
+    "pastTitle": "Version history",
+    "pastCurrent": "Current version",
+    "pastHint": "Open a fixed version in a new tab with separate settings, or download its HTML file. Your current app stays unchanged.",
+    "openPast": "Open",
+    "savePast": "Download",
+    "pastAll": "Show all versions",
+    "pastLoading": "Loading…",
+    "pastEmpty": "No earlier versions available.",
+    "pastUnavailable": "Connect to the internet and reopen version history to retry.",
+    "language": "Language",
+    "auto": "Automatic",
+    "help": "Help",
+    "close": "Close",
+    "installApple": "In Safari, tap Share → Add to Home Screen → Add.",
+    "installAndroid": "In Chrome, open the ⋮ menu and choose Install or Add to Home screen. Follow the prompts.",
+    "download": "Download offline HTML",
+    "browserUpdates": "Your browser checks for updates when you open this page.",
+    "updates": "To update this installed app, select “Check for updates and install”. The new version takes effect next time you open it.",
+    "downloadHelp": "Save the current version as an offline HTML file. This does not update the installed app. Download again for a newer version.",
+    "fixedVersion": "The HTML file never updates itself, even online. Download it again for a newer version.",
+    "author": "TaiOne sounds like Taiwan. If these little tools make your day a bit easier, I hope they’ll bring Taiwan a little closer to your heart.",
+    "moreApps": "More apps by TaiOne ↗",
+    "feedback": "Report issue / suggestion / wish",
+    "clear": "Reset defaults",
+    "checkUpdate": "Check for updates and install",
+    "checking": "Checking…",
+    "latest": "Already up to date.",
+    "updated": "Update saved. It will apply next time you open the app.",
+    "updateFailed": "Update failed. Try again when online.",
+
+    "appTitle": "UK State Pension NI Top-Up Calc",
+    "regionTag": "GB",
+    "paybackEyebrow": "Estimated payback period",
+    "costLabel": "Top-up cost",
+    "gainLabel": "Net uplift / yr",
+    "profit20Label": "20-yr net gain",
+    "projectedLabel": "Projected pension",
+    "horizonLabel": "Cumulative net return after cost",
+    "yearsOnRecordLabel": "Qualifying years on record",
+    "yearsOnRecordHint": "Full new State Pension needs 35 years (10-year minimum).",
+    "yearsToBuyLabel": "Missing Class 3 years to buy",
+    "yearsToBuyHint": "Each qualifying year adds 1/35th of the full weekly rate.",
+    "taxBandLabel": "Income tax in retirement",
+    "taxBand0": "0% (Non-taxpayer)",
+    "taxBand20": "20% (Basic rate)",
+    "taxBand40": "40% (Higher rate)",
+    "taxYearLabel": "GOV.UK rate year",
+    "customCostLabel": "Custom total cost (£, optional)",
+    "customCostHint": "Leave blank for full 52-week years, or enter an exact HMRC partial-year quote.",
+    "shareSummary": "Share summary",
+    "disclaimerMain": "Local estimate only — not financial, tax or pension advice. Uses GOV.UK 2026/27 rates (£241.30/wk full new State Pension; £18.40/wk Class 3 NI). Excludes pre-2016 COPE deductions, triple lock uprating and Pension Credit.",
+
+    "helpScopeTitle": "Scope (United Kingdom · GB)",
+    "helpScopeBody": "This calculator estimates the breakeven payback period for buying voluntary Class 3 National Insurance (NI) years toward the UK new State Pension. All calculations stay on your device with zero uploads.",
+    "helpHowTitle": "How payback works",
+    "helpHowBody": "Each full qualifying year adds 1/35th of the full new State Pension. You normally need at least 10 qualifying years to receive any State Pension, and 35 years for the full amount. Because State Pension counts as taxable income, paying 20% or 40% tax in retirement lengthens payback.",
+    "helpRatesTitle": "GOV.UK rate assumptions",
+    "helpRatesBody": "2026/27 tax year: £241.30/wk full new State Pension (£12,547.60/yr over 52 weeks) and £18.40/wk Class 3 NI (£956.80/yr). 2025/26 tax year: £230.25/wk pension (£11,973.00/yr) and £17.75/wk Class 3 NI (£923.00/yr). Use Custom total cost for partial-year gaps or historic year pricing.",
+    "helpDisclaimerTitle": "Important notice",
+    "helpDisclaimerBody": "Figures are for local estimation only and are not regulated financial, tax or pension advice. Always check your State Pension forecast on GOV.UK and contact the Future Pension Centre before paying voluntary contributions to HMRC."
+  }
+};
+
+function matchLanguage(tag) {
+  if (!tag) return;
+  const [base] = String(tag).toLowerCase().replaceAll('_', '-').split('-');
+  if (base === 'en') return 'en';
+}
+
+function detectLanguage() {
+  return 'en';
+}
+
+if (typeof module !== 'undefined') module.exports = { messages, matchLanguage, detectLanguage };
+</script>
+<script>
+'use strict';
+
+// GOV.UK new State Pension and Class 3 voluntary National Insurance rate presets.
+const NI_RATES = {
+  2026: { label: '2026/27', fullWeeklyPension: 241.30, class3Weekly: 18.40, weeksPerYear: 52 },
+  2025: { label: '2025/26', fullWeeklyPension: 230.25, class3Weekly: 17.75, weeksPerYear: 52 }
+};
+
+const FULL_YEARS = 35;
+const MIN_QUALIFYING_YEARS = 10;
+const HORIZONS = [5, 10, 15, 20];
+const DEFAULT_STATE = {
+  schemaVersion: 1,
+  currentYears: 25,
+  yearsToBuy: 3,
+  taxRate: 0,
+  taxYear: 2026,
+  customCost: null
+};
+
+function clampInt(value, min, max, fallback) {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.min(max, Math.max(min, Math.round(n)));
+}
+
+function sanitizeCost(value) {
+  if (value === null || value === undefined || value === '') return null;
+  const n = Number(value);
+  if (!Number.isFinite(n) || n <= 0) return null;
+  return Math.min(100000, Math.round(n * 100) / 100);
+}
+
+function sanitizeState(raw) {
+  if (!raw || typeof raw !== 'object') return { ...DEFAULT_STATE };
+  const taxYear = Number(raw.taxYear) === 2025 ? 2025 : 2026;
+  const taxRate = [0, 20, 40].includes(Number(raw.taxRate)) ? Number(raw.taxRate) : 0;
+  return {
+    schemaVersion: 1,
+    currentYears: clampInt(raw.currentYears, 0, FULL_YEARS, DEFAULT_STATE.currentYears),
+    yearsToBuy: clampInt(raw.yearsToBuy, 1, FULL_YEARS, DEFAULT_STATE.yearsToBuy),
+    taxRate,
+    taxYear,
+    customCost: sanitizeCost(raw.customCost)
+  };
+}
+
+function calculateBreakdown(input) {
+  const s = sanitizeState(input);
+  const rate = NI_RATES[s.taxYear] || NI_RATES[2026];
+  const costPerFullYear = rate.class3Weekly * rate.weeksPerYear;
+  const defaultCost = Math.round(s.yearsToBuy * costPerFullYear * 100) / 100;
+  const totalCost = s.customCost !== null ? s.customCost : defaultCost;
+
+  const effectiveBefore = s.currentYears >= MIN_QUALIFYING_YEARS ? Math.min(s.currentYears, FULL_YEARS) : 0;
+  const rawAfter = s.currentYears + s.yearsToBuy;
+  const cappedAfter = Math.min(rawAfter, FULL_YEARS);
+  const effectiveAfter = cappedAfter >= MIN_QUALIFYING_YEARS ? cappedAfter : 0;
+  const addedEffectiveYears = Math.max(0, effectiveAfter - effectiveBefore);
+  const wastedYears = Math.max(0, rawAfter - FULL_YEARS);
+
+  const weeklyBefore = (effectiveBefore / FULL_YEARS) * rate.fullWeeklyPension;
+  const weeklyAfter = (effectiveAfter / FULL_YEARS) * rate.fullWeeklyPension;
+  const annualAfter = weeklyAfter * rate.weeksPerYear;
+
+  const weeklyGrossGain = weeklyAfter - weeklyBefore;
+  const annualGrossGain = weeklyGrossGain * rate.weeksPerYear;
+  const netFactor = 1 - s.taxRate / 100;
+  const weeklyNetGain = weeklyGrossGain * netFactor;
+  const annualNetGain = annualGrossGain * netFactor;
+
+  const paybackYears = annualNetGain > 0 ? totalCost / annualNetGain : Infinity;
+  const paybackMonths = Number.isFinite(paybackYears) ? Math.round(paybackYears * 12) : Infinity;
+
+  const horizons = HORIZONS.map(years => ({
+    years,
+    netGain: annualNetGain * years - totalCost
+  }));
+
+  return {
+    state: s,
+    rate,
+    costPerFullYear,
+    defaultCost,
+    totalCost,
+    isCustomCost: s.customCost !== null,
+    effectiveBefore,
+    cappedAfter,
+    effectiveAfter,
+    addedEffectiveYears,
+    wastedYears,
+    unlockedMinimum: s.currentYears < MIN_QUALIFYING_YEARS && cappedAfter >= MIN_QUALIFYING_YEARS,
+    belowMinimum: cappedAfter < MIN_QUALIFYING_YEARS,
+    alreadyFull: s.currentYears >= FULL_YEARS,
+    weeklyBefore,
+    weeklyAfter,
+    annualAfter,
+    weeklyGrossGain,
+    annualGrossGain,
+    weeklyNetGain,
+    annualNetGain,
+    paybackYears,
+    paybackMonths,
+    fullPct: (effectiveAfter / FULL_YEARS) * 100,
+    horizons
+  };
+}
+
+function parseHashState(hashText) {
+  const raw = String(hashText || '').replace(/^#/, '');
+  if (!raw) return null;
+  const params = new URLSearchParams(raw);
+  if (!['years', 'buy', 'tax', 'ty', 'cost'].some(k => params.has(k))) return null;
+  return sanitizeState({
+    currentYears: params.get('years'),
+    yearsToBuy: params.get('buy'),
+    taxRate: params.get('tax'),
+    taxYear: params.get('ty'),
+    customCost: params.get('cost')
+  });
+}
+
+function buildHashState(state) {
+  const s = sanitizeState(state);
+  const params = new URLSearchParams();
+  params.set('years', String(s.currentYears));
+  params.set('buy', String(s.yearsToBuy));
+  params.set('tax', String(s.taxRate));
+  params.set('ty', String(s.taxYear));
+  if (s.customCost !== null) params.set('cost', String(s.customCost));
+  return '#' + params.toString();
+}
+
+function formatGBP(amount, decimals = 2) {
+  const abs = Math.abs(amount);
+  const formatted = abs.toLocaleString('en-GB', {
+    minimumFractionDigits: decimals,
+    maximumFractionDigits: decimals
+  });
+  return (amount < 0 ? '-£' : '£') + formatted;
+}
+
+function formatPaybackDuration(months) {
+  if (!Number.isFinite(months)) return 'No payback';
+  if (months <= 0) return 'Immediate';
+  const yrs = Math.floor(months / 12);
+  const mos = months % 12;
+  if (yrs === 0) return mos + (mos === 1 ? ' mo' : ' mos');
+  if (mos === 0) return yrs + (yrs === 1 ? ' yr' : ' yrs');
+  return yrs + (yrs === 1 ? ' yr ' : ' yrs ') + mos + (mos === 1 ? ' mo' : ' mos');
+}
+
+if (typeof document !== 'undefined') {
+  const el = id => document.getElementById(id);
+  const STORAGE_KEY = 'uk-state-pension-ni.state.v1';
+  const dialog = document.querySelector('dialog');
+  const toast = el('toast');
+  let toastTimer = 0;
+
+  function hideToast() {
+    clearTimeout(toastTimer);
+    if (!toast) return;
+    toast.classList.remove('show');
+    if (typeof toast.hidePopover === 'function') {
+      try { if (toast.matches(':popover-open')) toast.hidePopover(); } catch {}
+    }
+  }
+
+  function showToast(message, options = {}) {
+    if (!toast) return;
+    const durationMs = options.durationMs ?? 1800;
+    clearTimeout(toastTimer);
+    toast.replaceChildren();
+    const span = document.createElement('span');
+    span.textContent = String(message ?? '');
+    toast.append(span);
+    if (typeof options.onUndo === 'function') {
+      const undoBtn = document.createElement('button');
+      undoBtn.type = 'button';
+      undoBtn.className = 'toast-undo';
+      undoBtn.textContent = 'Undo';
+      undoBtn.onclick = () => {
+        hideToast();
+        options.onUndo();
+      };
+      toast.append(undoBtn);
+    }
+    if (typeof toast.showPopover === 'function') {
+      try { if (toast.matches(':popover-open')) toast.hidePopover(); } catch {}
+      try { toast.showPopover(); } catch {}
+    }
+    toast.classList.add('show');
+    toastTimer = setTimeout(hideToast, durationMs);
+  }
+
+  function showErrorRescue(msg) {
+    const box = el('errorFallback');
+    const txt = el('errorFallbackText');
+    if (txt && msg) txt.textContent = msg;
+    if (box) box.hidden = false;
+  }
+
+  window.addEventListener('error', () => {
+    showErrorRescue('An unexpected display error occurred. You can safely reset and reload.');
+  });
+  window.addEventListener('unhandledrejection', () => {
+    showErrorRescue('An unexpected operation failed. You can safely reset and reload.');
+  });
+  if (el('reloadApp')) {
+    el('reloadApp').onclick = () => {
+      try { localStorage.removeItem('archive:uk-state-pension-ni:v002:' + STORAGE_KEY); } catch {}
+      state = { ...DEFAULT_STATE };
+      const box = el('errorFallback');
+      if (box) box.hidden = true;
+      render();
+      showToast('Inputs reset safely.');
+    };
+  }
+
+  function loadSavedState() {
+    const fromHash = parseHashState(location.hash);
+    if (fromHash) return fromHash;
+    try {
+      const raw = localStorage.getItem('archive:uk-state-pension-ni:v002:' + STORAGE_KEY);
+      if (!raw) return { ...DEFAULT_STATE };
+      const parsed = JSON.parse(raw);
+      return sanitizeState(parsed);
+    } catch {
+      return { ...DEFAULT_STATE };
+    }
+  }
+
+  function saveState(next) {
+    try { localStorage.setItem('archive:uk-state-pension-ni:v002:' + STORAGE_KEY, JSON.stringify(next)); } catch {}
+  }
+
+  let state = loadSavedState();
+
+  // Global hook used by site.js before applying an installed-mode reload.
+  window.hasUnsavedEdits = () =>
+    state.currentYears !== DEFAULT_STATE.currentYears ||
+    state.yearsToBuy !== DEFAULT_STATE.yearsToBuy ||
+    state.taxRate !== DEFAULT_STATE.taxRate ||
+    state.taxYear !== DEFAULT_STATE.taxYear ||
+    state.customCost !== null;
+
+  function renderVersionAndText() {
+    const verNode = el('version');
+    if (verNode) {
+      const rel = typeof RELEASE === 'string' ? RELEASE : 'v001';
+      const by = document.createElement('span');
+      by.className = 'byline';
+      by.textContent = 'by TaiOne';
+      verNode.replaceChildren(rel + ' · Beta ', by);
+    }
+    const t = messages.en;
+    document.documentElement.lang = 'en';
+    document.documentElement.dir = 'ltr';
+    for (const id of ['help', 'close']) {
+      if (el(id) && t[id]) el(id).setAttribute('aria-label', t[id]);
+    }
+    for (const node of document.querySelectorAll('[data-text]')) {
+      if (t[node.dataset.text]) node.textContent = t[node.dataset.text];
+    }
+    const fb = el('feedback');
+    if (fb) {
+      const ver = typeof RELEASE === 'string' ? RELEASE : '';
+      const params = new URLSearchParams({ app: 'uk-state-pension-ni', v: ver, lang: 'en' });
+      fb.setAttribute('href', 'https://peterkuo.github.io/webApps/feedback/?' + params.toString());
+    }
+  }
+
+  function render() {
+    const calc = calculateBreakdown(state);
+    state = calc.state;
+
+    el('rateRuleBadge').textContent = `${calc.rate.label} Class 3 · 1/35th rule`;
+
+    if (calc.annualNetGain <= 0) {
+      el('paybackOut').textContent = calc.belowMinimum ? 'Under 10-yr min' : 'No gain (35 yrs)';
+      el('paybackSub').textContent = calc.belowMinimum
+        ? 'Needs at least 10 qualifying years to pay any new State Pension'
+        : 'Already at the 35-year cap — extra years usually add £0';
+    } else {
+      el('paybackOut').textContent = formatPaybackDuration(calc.paybackMonths);
+      const yrsExact = calc.paybackYears.toFixed(2);
+      const taxText = calc.state.taxRate > 0 ? `after ${calc.state.taxRate}% tax` : 'gross (0% tax)';
+      el('paybackSub').textContent = `${calc.paybackMonths} months (${yrsExact} yrs) ${taxText} to break even`;
+    }
+
+    const note = el('statusNote');
+    if (calc.alreadyFull) {
+      note.textContent = 'You already have 35 qualifying years. Buying extra years generally adds nothing unless you have pre-2016 contracting-out deductions (COPE).';
+      note.hidden = false;
+    } else if (calc.belowMinimum) {
+      note.textContent = `This top-up reaches ${calc.cappedAfter} years. You need at least 10 qualifying years to receive any UK new State Pension.`;
+      note.hidden = false;
+    } else if (calc.wastedYears > 0) {
+      note.textContent = `Buying ${calc.state.yearsToBuy} years exceeds the 35-year cap by ${calc.wastedYears} year${calc.wastedYears === 1 ? '' : 's'} — only ${calc.addedEffectiveYears} year${calc.addedEffectiveYears === 1 ? '' : 's'} add extra pension.`;
+      note.hidden = false;
+    } else if (calc.unlockedMinimum) {
+      note.textContent = `Unlocks the 10-year minimum threshold: all ${calc.effectiveAfter} qualifying years start paying together.`;
+      note.hidden = false;
+    } else {
+      note.hidden = true;
+      note.textContent = '';
+    }
+
+    el('costOut').textContent = formatGBP(calc.totalCost, 2);
+    el('costSub').textContent = calc.isCustomCost
+      ? `Custom quote (std ${formatGBP(calc.defaultCost, 2)})`
+      : `${calc.state.yearsToBuy} × ${formatGBP(calc.costPerFullYear, 2)}/yr`;
+
+    el('gainYearOut').textContent = '+' + formatGBP(calc.annualNetGain, 2);
+    el('gainWeekOut').textContent = '+' + formatGBP(calc.weeklyNetGain, 2) + '/wk' + (calc.state.taxRate > 0 ? ' net' : '');
+
+    const h20 = calc.horizons[calc.horizons.length - 1];
+    el('profit20Out').textContent = (h20.netGain >= 0 ? '+' : '') + formatGBP(h20.netGain, 0);
+    el('profit20Sub').textContent = calc.annualNetGain > 0 ? 'After recouping cost' : 'No added payout';
+
+    el('pensionOut').textContent = `${formatGBP(calc.weeklyAfter, 2)}/wk (${formatGBP(calc.annualAfter, 0)}/yr)`;
+    const basePct = (calc.effectiveBefore / FULL_YEARS) * 100;
+    const addedPct = (calc.addedEffectiveYears / FULL_YEARS) * 100;
+    el('meterBase').style.width = `${basePct.toFixed(1)}%`;
+    el('meterAdded').style.width = `${addedPct.toFixed(1)}%`;
+    el('yearsProgress').textContent = `${calc.state.currentYears} → ${calc.cappedAfter} of ${FULL_YEARS} qualifying years`;
+    el('fullPensionPct').textContent = `${calc.fullPct.toFixed(1)}% of full pension`;
+
+    const horizonNodes = calc.horizons.map(item => {
+      const box = document.createElement('div');
+      box.className = 'horizon-item';
+      const lbl = document.createElement('span');
+      lbl.textContent = `${item.years} yrs`;
+      const val = document.createElement('strong');
+      val.textContent = (item.netGain >= 0 ? '+' : '') + formatGBP(item.netGain, 0);
+      box.append(lbl, val);
+      return box;
+    });
+    el('horizonGrid').replaceChildren(...horizonNodes);
+
+    if (document.activeElement !== el('currentYears')) {
+      el('currentYears').value = String(calc.state.currentYears);
+    }
+    if (document.activeElement !== el('yearsToBuy')) {
+      el('yearsToBuy').value = String(calc.state.yearsToBuy);
+    }
+    el('yearsMinus').disabled = calc.state.currentYears <= 0;
+    el('yearsPlus').disabled = calc.state.currentYears >= FULL_YEARS;
+    el('buyMinus').disabled = calc.state.yearsToBuy <= 1;
+    el('buyPlus').disabled = calc.state.yearsToBuy >= FULL_YEARS;
+
+    el('tax0').setAttribute('aria-pressed', String(calc.state.taxRate === 0));
+    el('tax20').setAttribute('aria-pressed', String(calc.state.taxRate === 20));
+    el('tax40').setAttribute('aria-pressed', String(calc.state.taxRate === 40));
+    el('rate2026').setAttribute('aria-pressed', String(calc.state.taxYear === 2026));
+    el('rate2025').setAttribute('aria-pressed', String(calc.state.taxYear === 2025));
+
+    const costInput = el('customCost');
+    costInput.placeholder = `Auto (${formatGBP(calc.defaultCost, 2)})`;
+    if (document.activeElement !== costInput) {
+      costInput.value = calc.state.customCost !== null ? String(calc.state.customCost) : '';
+    }
+  }
+
+  function commitState(next, syncHash = true) {
+    state = sanitizeState(next);
+    saveState(state);
+    if (syncHash && location.protocol !== 'file:') {
+      try { history.replaceState(null, '', buildHashState(state)); } catch {}
+    }
+    render();
+  }
+
+  function buildShareSummary() {
+    const calc = calculateBreakdown(state);
+    const link = location.protocol === 'file:'
+      ? 'https://peterkuo.github.io/uk-state-pension-ni/' + buildHashState(calc.state)
+      : location.origin + location.pathname + buildHashState(calc.state);
+    const paybackText = calc.annualNetGain > 0
+      ? `${formatPaybackDuration(calc.paybackMonths)} (${calc.paybackYears.toFixed(2)} yrs)`
+      : (calc.belowMinimum ? 'no payout (<10 qualifying yrs)' : 'no added payout (at 35-yr cap)');
+    return `UK State Pension NI Top-Up (${calc.rate.label}): Buying ${calc.state.yearsToBuy} yr(s) from ${calc.state.currentYears}→${calc.cappedAfter}/35 yrs costs ${formatGBP(calc.totalCost, 2)}, adds +${formatGBP(calc.annualNetGain, 2)}/yr (${calc.state.taxRate}% tax) → breaks even in ${paybackText}. ${link}`;
+  }
+
+  el('yearsMinus').onclick = () => commitState({ ...state, currentYears: state.currentYears - 1 });
+  el('yearsPlus').onclick = () => commitState({ ...state, currentYears: state.currentYears + 1 });
+  el('buyMinus').onclick = () => commitState({ ...state, yearsToBuy: state.yearsToBuy - 1 });
+  el('buyPlus').onclick = () => commitState({ ...state, yearsToBuy: state.yearsToBuy + 1 });
+
+  el('currentYears').oninput = () => {
+    const raw = el('currentYears').value.trim();
+    if (raw === '') return;
+    commitState({ ...state, currentYears: clampInt(raw, 0, FULL_YEARS, state.currentYears) });
+  };
+  el('currentYears').onblur = () => render();
+
+  el('yearsToBuy').oninput = () => {
+    const raw = el('yearsToBuy').value.trim();
+    if (raw === '') return;
+    commitState({ ...state, yearsToBuy: clampInt(raw, 1, FULL_YEARS, state.yearsToBuy) });
+  };
+  el('yearsToBuy').onblur = () => render();
+
+  el('tax0').onclick = () => commitState({ ...state, taxRate: 0 });
+  el('tax20').onclick = () => commitState({ ...state, taxRate: 20 });
+  el('tax40').onclick = () => commitState({ ...state, taxRate: 40 });
+  el('rate2026').onclick = () => commitState({ ...state, taxYear: 2026 });
+  el('rate2025').onclick = () => commitState({ ...state, taxYear: 2025 });
+
+  el('customCost').oninput = () => {
+    const raw = el('customCost').value.trim();
+    commitState({ ...state, customCost: raw === '' ? null : sanitizeCost(raw) });
+  };
+  el('customCost').onblur = () => render();
+
+  el('share').onclick = async () => {
+    const text = buildShareSummary();
+    if (typeof navigator.share === 'function') {
+      try {
+        await navigator.share({ title: 'UK State Pension NI Top-Up Calc', text });
+        showToast('Summary shared.');
+        return;
+      } catch (err) {
+        if (err && err.name === 'AbortError') return;
+      }
+    }
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      try {
+        await navigator.clipboard.writeText(text);
+        showToast('Summary copied to clipboard.');
+        return;
+      } catch {}
+    }
+    showToast('Summary ready in address bar link.');
+  };
+
+  el('reset').onclick = () => {
+    const previous = { ...state };
+    commitState({ ...DEFAULT_STATE });
+    showToast('Reset to defaults.', {
+      durationMs: 4200,
+      onUndo: () => commitState(previous)
+    });
+  };
+
+  el('help').onclick = () => dialog.showModal();
+  document.addEventListener('keydown', event => {
+    if (event.key === '?' && !dialog.open && !['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName)) {
+      dialog.showModal();
+    }
+  });
+  window.addEventListener('hashchange', () => {
+    const fromHash = parseHashState(location.hash);
+    if (fromHash) commitState(fromHash, false);
+  });
+
+  renderVersionAndText();
+  render();
+}
+
+if (typeof module !== 'undefined') {
+  module.exports = { NI_RATES, DEFAULT_STATE, calculateBreakdown, parseHashState, buildHashState, formatPaybackDuration };
+}
+</script>
+<script>
+(function enableDownload() {
+  if (!/^https?:$/.test(location.protocol)) return;
+  const link = document.createElement('a');
+  link.href = location.pathname;
+  link.download = 'uk-state-pension-ni-' + RELEASE + '.html';
+  link.dataset.text = 'download';
+  link.textContent = messages[document.documentElement.lang].download;
+  document.querySelector('dialog footer')?.prepend(link);
+  document.addEventListener('keydown',event=>{
+    if (event.defaultPrevented || !event.cancelable || event.altKey || event.shiftKey ||
+        event.ctrlKey===event.metaKey || event.key.toLowerCase()!=='s') return;
+    event.preventDefault();
+    if (!event.repeat) link.click();
+  });
+})();
+</script>
+</body>
+</html>
