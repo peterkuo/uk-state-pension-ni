@@ -1,0 +1,593 @@
+{
+  "schemaVersion": "1.0.0",
+  "appId": "uk-state-pension-ni",
+  "cases": [
+    {
+      "id": "UK-NSP-LAW-CASE-1-9Y-BELOW-MIN",
+      "kind": "boundary",
+      "origin": "official-example",
+      "ruleVersion": "uk-nsp-2026-27",
+      "evaluationDate": "2026-04-06",
+      "sourceRefs": [
+        "S1:gov.uk/new-state-pension",
+        "LAW-SPEC.md#4-case-1"
+      ],
+      "input": {
+        "qualifyingYears": "9",
+        "yearsToBuy": "3",
+        "taxRate": "0",
+        "customCostPence": "0"
+      },
+      "expected": {
+        "effectiveBefore": "0",
+        "currentWeeklyPensionPence": "0",
+        "currentAnnualPensionPence": "0",
+        "unlockedMinimum": true,
+        "addedEffectiveYears": "12"
+      },
+      "derivation": [
+        "9 qualifying years < 10-year minimum threshold -> current weekly pension = £0.00 (0 pence) and annual = £0.00.",
+        "Buying 3 years reaches 12 years, unlocking all 12 effective qualifying years."
+      ]
+    },
+    {
+      "id": "UK-NSP-LAW-CASE-2-10Y-MIN-RATE",
+      "kind": "boundary",
+      "origin": "official-example",
+      "ruleVersion": "uk-nsp-2026-27",
+      "evaluationDate": "2026-04-06",
+      "sourceRefs": [
+        "S1:gov.uk/new-state-pension",
+        "LAW-SPEC.md#4-case-2"
+      ],
+      "input": {
+        "qualifyingYears": "10",
+        "yearsToBuy": "3",
+        "taxRate": "0",
+        "customCostPence": "0"
+      },
+      "expected": {
+        "effectiveBefore": "10",
+        "currentWeeklyPensionPence": "6894",
+        "currentAnnualPensionPence": "358488",
+        "addedEffectiveYears": "3"
+      },
+      "derivation": [
+        "10 qualifying years meets minimum -> round2(£241.30 * 10 / 35) = round_half_up(6894.2857p) = £68.94/wk (6894 pence).",
+        "Annual statutory pension = 6894p * 52 = 358,488 pence (£3,584.88/yr)."
+      ]
+    },
+    {
+      "id": "UK-NSP-LAW-CASE-3-20Y-PRORATA",
+      "kind": "normal",
+      "origin": "official-example",
+      "ruleVersion": "uk-nsp-2026-27",
+      "evaluationDate": "2026-04-06",
+      "sourceRefs": [
+        "S1:gov.uk/new-state-pension",
+        "LAW-SPEC.md#4-case-3"
+      ],
+      "input": {
+        "qualifyingYears": "20",
+        "yearsToBuy": "3",
+        "taxRate": "0",
+        "customCostPence": "0"
+      },
+      "expected": {
+        "effectiveBefore": "20",
+        "currentWeeklyPensionPence": "13789",
+        "currentAnnualPensionPence": "717028",
+        "weeklyPensionPence": "15857",
+        "annualPensionPence": "824564"
+      },
+      "derivation": [
+        "20 / 35 * £241.30 = 13,788.5714p -> HALF_UP = £137.89/wk (13789 pence); * 52 = £7,170.28/yr (717028 pence).",
+        "After buying 3 years (23 / 35): 15,856.8571p -> £158.57/wk (15857 pence); * 52 = £8,245.64/yr (824564 pence)."
+      ]
+    },
+    {
+      "id": "UK-NSP-LAW-CASE-4-35Y-FULL",
+      "kind": "boundary",
+      "origin": "official-example",
+      "ruleVersion": "uk-nsp-2026-27",
+      "evaluationDate": "2026-04-06",
+      "sourceRefs": [
+        "S1:gov.uk/new-state-pension",
+        "LAW-SPEC.md#4-case-4"
+      ],
+      "input": {
+        "qualifyingYears": "35",
+        "yearsToBuy": "3",
+        "taxRate": "0",
+        "customCostPence": "0"
+      },
+      "expected": {
+        "alreadyFull": true,
+        "currentWeeklyPensionPence": "24130",
+        "currentAnnualPensionPence": "1254760",
+        "addedEffectiveYears": "0",
+        "wastedYears": "3",
+        "hasPayback": false,
+        "paybackMonths": "-1"
+      },
+      "derivation": [
+        "35 / 35 * £241.30 = full rate £241.30/wk (24130 pence); * 52 = £12,547.60/yr (1254760 pence).",
+        "Already at 35-year cap -> 0 added effective years, 3 wasted years, no payback (-1)."
+      ]
+    },
+    {
+      "id": "UK-NSP-LAW-CASE-5-40Y-CAPPED",
+      "kind": "boundary",
+      "origin": "official-example",
+      "ruleVersion": "uk-nsp-2026-27",
+      "evaluationDate": "2026-04-06",
+      "sourceRefs": [
+        "S1:gov.uk/new-state-pension",
+        "LAW-SPEC.md#4-case-5"
+      ],
+      "input": {
+        "qualifyingYears": "40",
+        "yearsToBuy": "3",
+        "taxRate": "0",
+        "customCostPence": "0"
+      },
+      "expected": {
+        "alreadyFull": true,
+        "effectiveBefore": "35",
+        "cappedAfter": "35",
+        "currentWeeklyPensionPence": "24130",
+        "currentAnnualPensionPence": "1254760",
+        "wastedYears": "8",
+        "hasPayback": false,
+        "paybackMonths": "-1"
+      },
+      "derivation": [
+        "40 qualifying years capped at 35/35 -> £241.30/wk (24130 pence), £12,547.60/yr (1254760 pence).",
+        "40 + 3 - 35 = 8 wasted years; no additional pension."
+      ]
+    },
+    {
+      "id": "UK-NI-TOPUP-2026-DEFAULT-0PCT",
+      "kind": "normal",
+      "origin": "independent-hand-calculation",
+      "ruleVersion": "uk-nsp-2026-27",
+      "evaluationDate": "2026-04-06",
+      "sourceRefs": [
+        "S1:gov.uk/new-state-pension",
+        "S2:gov.uk/check-national-insurance-record"
+      ],
+      "input": {
+        "qualifyingYears": "25",
+        "yearsToBuy": "3",
+        "taxRate": "0",
+        "customCostPence": "0"
+      },
+      "expected": {
+        "totalCostPence": "287040",
+        "addedEffectiveYears": "3",
+        "weeklyPensionPence": "19304",
+        "annualPensionPence": "1003808",
+        "weeklyNetGainPence": "2068",
+        "annualNetGainPence": "107551",
+        "paybackMonths": "32",
+        "paybackYearsHundredths": "267",
+        "fullPensionBps": "8000",
+        "horizon5NetPence": "250714",
+        "horizon10NetPence": "788469",
+        "horizon15NetPence": "1326223",
+        "horizon20NetPence": "1863977"
+      },
+      "derivation": [
+        "Cost: 3 * (£18.40 * 52) = 3 * £956.80 = £2,870.40 (287040p).",
+        "Annual gross/net gain: 3 * £241.30 * 52 / 35 = £1,075.50857... -> 107551p; weekly 2068.2857... -> 2068p.",
+        "Payback: 287040 / 107550.8571... = 2.66888 yrs (267 hundredths), * 12 = 32.03 mos -> 32 mos.",
+        "20-yr net gain: round2(107550.8571 * 20) - 287040 = 2151017 - 287040 = 1863977p (£18,639.77)."
+      ]
+    },
+    {
+      "id": "UK-NI-TOPUP-2026-BASIC-20PCT",
+      "kind": "normal",
+      "origin": "independent-hand-calculation",
+      "ruleVersion": "uk-nsp-2026-27",
+      "evaluationDate": "2026-04-06",
+      "sourceRefs": [
+        "S1:gov.uk/new-state-pension",
+        "S2:gov.uk/check-national-insurance-record"
+      ],
+      "input": {
+        "qualifyingYears": "25",
+        "yearsToBuy": "3",
+        "taxRate": "20",
+        "customCostPence": "0"
+      },
+      "expected": {
+        "totalCostPence": "287040",
+        "weeklyNetGainPence": "1655",
+        "annualNetGainPence": "86041",
+        "paybackMonths": "40",
+        "paybackYearsHundredths": "334",
+        "horizon20NetPence": "1433774"
+      },
+      "derivation": [
+        "Net factor = 80%. Weekly net = round2(2068.2857 * 0.8) = 1655p; annual net = round2(107550.8571 * 0.8) = 86041p.",
+        "Payback: 287040 / 86040.6857 = 3.33610 yrs (334 hundredths) = 40.03 mos -> 40 mos."
+      ]
+    },
+    {
+      "id": "UK-NI-TOPUP-2026-HIGHER-40PCT",
+      "kind": "normal",
+      "origin": "independent-hand-calculation",
+      "ruleVersion": "uk-nsp-2026-27",
+      "evaluationDate": "2026-04-06",
+      "sourceRefs": [
+        "S1:gov.uk/new-state-pension",
+        "S2:gov.uk/check-national-insurance-record"
+      ],
+      "input": {
+        "qualifyingYears": "25",
+        "yearsToBuy": "3",
+        "taxRate": "40",
+        "customCostPence": "0"
+      },
+      "expected": {
+        "totalCostPence": "287040",
+        "weeklyNetGainPence": "1241",
+        "annualNetGainPence": "64531",
+        "paybackMonths": "53",
+        "paybackYearsHundredths": "445",
+        "horizon20NetPence": "1003570"
+      },
+      "derivation": [
+        "Net factor = 60%. Weekly net = round2(2068.2857 * 0.6) = 1241p; annual net = 64531p.",
+        "Payback: 287040 / 64530.5143 = 4.44813 yrs (445 hundredths) = 53.38 mos -> 53 mos."
+      ]
+    },
+    {
+      "id": "UK-NI-TOPUP-2026-CAP-33-PLUS-5",
+      "kind": "boundary",
+      "origin": "independent-hand-calculation",
+      "ruleVersion": "uk-nsp-2026-27",
+      "evaluationDate": "2026-04-06",
+      "sourceRefs": [
+        "S1:gov.uk/new-state-pension",
+        "S2:gov.uk/check-national-insurance-record"
+      ],
+      "input": {
+        "qualifyingYears": "33",
+        "yearsToBuy": "5",
+        "taxRate": "0",
+        "customCostPence": "0"
+      },
+      "expected": {
+        "totalCostPence": "478400",
+        "cappedAfter": "35",
+        "addedEffectiveYears": "2",
+        "wastedYears": "3",
+        "annualNetGainPence": "71701",
+        "paybackMonths": "80",
+        "paybackYearsHundredths": "667",
+        "horizon5NetPence": "-119897",
+        "horizon20NetPence": "955611"
+      },
+      "derivation": [
+        "Buying 5 years from 33 reaches 38 -> capped at 35, only 2 effective years added, 3 wasted.",
+        "Cost = 5 * 95680p = 478400p; annual gain = 2/35 * 24130 * 52 = 71701p; payback = 80 mos (6.67 yrs)."
+      ]
+    },
+    {
+      "id": "UK-NI-TOPUP-2026-BELOW-MIN-6-PLUS-2",
+      "kind": "boundary",
+      "origin": "independent-hand-calculation",
+      "ruleVersion": "uk-nsp-2026-27",
+      "evaluationDate": "2026-04-06",
+      "sourceRefs": [
+        "S1:gov.uk/new-state-pension"
+      ],
+      "input": {
+        "qualifyingYears": "6",
+        "yearsToBuy": "2",
+        "taxRate": "0",
+        "customCostPence": "0"
+      },
+      "expected": {
+        "totalCostPence": "191360",
+        "belowMinimum": true,
+        "addedEffectiveYears": "0",
+        "annualNetGainPence": "0",
+        "hasPayback": false,
+        "paybackMonths": "-1",
+        "horizon20NetPence": "-191360"
+      },
+      "derivation": [
+        "6 + 2 = 8 < 10-year minimum -> £0 added payout, hasPayback=false, paybackMonths=-1, 20-yr net=-£1,913.60."
+      ]
+    },
+    {
+      "id": "UK-NI-TOPUP-2026-UNLOCK-8-PLUS-2",
+      "kind": "boundary",
+      "origin": "independent-hand-calculation",
+      "ruleVersion": "uk-nsp-2026-27",
+      "evaluationDate": "2026-04-06",
+      "sourceRefs": [
+        "S1:gov.uk/new-state-pension",
+        "S2:gov.uk/check-national-insurance-record"
+      ],
+      "input": {
+        "qualifyingYears": "8",
+        "yearsToBuy": "2",
+        "taxRate": "0",
+        "customCostPence": "0"
+      },
+      "expected": {
+        "totalCostPence": "191360",
+        "unlockedMinimum": true,
+        "addedEffectiveYears": "10",
+        "weeklyPensionPence": "6894",
+        "annualNetGainPence": "358503",
+        "paybackMonths": "6",
+        "paybackYearsHundredths": "53",
+        "horizon20NetPence": "6978697"
+      },
+      "derivation": [
+        "8 + 2 = 10 unlocks the 10-year minimum -> all 10 years start paying together.",
+        "Annual net gain = 10/35 * 24130 * 52 = 358503p; payback = 191360 / 358502.857 = 0.53 yrs (6 mos)."
+      ]
+    },
+    {
+      "id": "UK-NI-TOPUP-2025-CUSTOM-PARTIAL-450",
+      "kind": "normal",
+      "origin": "historical-regression",
+      "ruleVersion": "uk-nsp-2025-26",
+      "evaluationDate": "2025-04-06",
+      "sourceRefs": [
+        "uk-state-pension-ni/AGENTS.md",
+        "uk-state-pension-ni/tools/verify.mjs"
+      ],
+      "input": {
+        "qualifyingYears": "20",
+        "yearsToBuy": "1",
+        "taxRate": "0",
+        "customCostPence": "450"
+      },
+      "expected": {
+        "defaultCostPence": "92300",
+        "totalCostPence": "45000",
+        "isCustomCost": true,
+        "annualNetGainPence": "34209",
+        "paybackMonths": "16",
+        "paybackYearsHundredths": "132"
+      },
+      "derivation": [
+        "2025/26 full year cost = £17.75 * 52 = £923.00 (92300p); overridden by custom £450.00 (45000p).",
+        "Annual gain = 1/35 * £230.25 * 52 = 34208.57p -> 34209p; payback = 45000 / 34208.57 = 1.32 yrs (16 mos)."
+      ]
+    }
+  ],
+  "r230Probes": {
+    "amount": {
+      "basis": "UK-NSP-AMOUNT-001: Custom Class 3 cost in GBP (2 decimals, dot decimal, optional comma grouping, max £100,000.00)",
+      "digits": 2,
+      "decimal": ".",
+      "allowGrouping": true,
+      "signed": false,
+      "empty": 0,
+      "zero": 0,
+      "max": "10000000",
+      "grouped": [
+        "1,234.56",
+        123456
+      ],
+      "extra": [
+        [
+          "450",
+          45000
+        ],
+        [
+          "1,23",
+          null
+        ],
+        [
+          "-10",
+          null
+        ],
+        [
+          "100000.00",
+          10000000
+        ],
+        [
+          "100000.01",
+          null
+        ],
+        [
+          "1.234",
+          null
+        ]
+      ]
+    },
+    "fields": {
+      "qualifyingYearsField": {
+        "basis": "UK-NSP-FIELD-QUAL-001: Qualifying years accepts integers 0..50 and retracts on invalid inputs",
+        "field": "qualifyingYears",
+        "outputId": "currentWeeklyPensionPence",
+        "valid": [
+          "25",
+          17236
+        ],
+        "cases": [
+          [
+            "",
+            null
+          ],
+          [
+            "-1",
+            null
+          ],
+          [
+            "1.5",
+            null
+          ],
+          [
+            "51",
+            null
+          ],
+          [
+            "9",
+            0
+          ],
+          [
+            "40",
+            24130
+          ],
+          [
+            "25",
+            17236
+          ]
+        ]
+      },
+      "yearsToBuyField": {
+        "basis": "UK-NSP-FIELD-BUY-001: Missing Class 3 years to buy accepts integers 1..35 (UK-STATE-PENSION-NI-P2-001)",
+        "field": "yearsToBuy",
+        "outputId": "totalCostPence",
+        "valid": [
+          "3",
+          287040
+        ],
+        "cases": [
+          [
+            "",
+            null
+          ],
+          [
+            "0",
+            null
+          ],
+          [
+            "-1",
+            null
+          ],
+          [
+            "1.5",
+            null
+          ],
+          [
+            "36",
+            null
+          ],
+          [
+            "1",
+            95680
+          ],
+          [
+            "3",
+            287040
+          ]
+        ]
+      },
+      "customCostField": {
+        "basis": "UK-NSP-FIELD-COST-001: Optional custom total cost overrides standard cost or falls back to auto when empty",
+        "field": "customCostPence",
+        "outputId": "totalCostPence",
+        "valid": [
+          "450",
+          45000
+        ],
+        "cases": [
+          [
+            "",
+            287040
+          ],
+          [
+            "0",
+            287040
+          ],
+          [
+            "-1",
+            null
+          ],
+          [
+            "100000.01",
+            null
+          ],
+          [
+            "1200.50",
+            120050
+          ]
+        ]
+      }
+    },
+    "boundaries": {
+      "tenYearMinBoundary": {
+        "basis": "UK-NSP-BOUNDARY-10Y: New State Pension requires at least 10 qualifying years",
+        "field": "qualifyingYears",
+        "outputId": "currentWeeklyPensionPence",
+        "before": [
+          {
+            "qualifyingYears": "9"
+          },
+          0
+        ],
+        "at": [
+          {
+            "qualifyingYears": "10"
+          },
+          6894
+        ],
+        "after": [
+          {
+            "qualifyingYears": "11"
+          },
+          7584
+        ]
+      },
+      "thirtyFiveYearCapBoundary": {
+        "basis": "UK-NSP-BOUNDARY-35Y: New State Pension caps at 35 qualifying years (£241.30/wk)",
+        "field": "qualifyingYears",
+        "outputId": "currentWeeklyPensionPence",
+        "before": [
+          {
+            "qualifyingYears": "34"
+          },
+          23441
+        ],
+        "at": [
+          {
+            "qualifyingYears": "35"
+          },
+          24130
+        ],
+        "after": [
+          {
+            "qualifyingYears": "36"
+          },
+          24130
+        ]
+      },
+      "unlockMinimumBoundary": {
+        "basis": "UK-NSP-BOUNDARY-UNLOCK: Buying 2 years crosses the 10-year minimum threshold between 7 and 8 existing years",
+        "field": "qualifyingYears",
+        "outputId": "addedEffectiveYears",
+        "before": [
+          {
+            "qualifyingYears": "7",
+            "yearsToBuy": "2"
+          },
+          0
+        ],
+        "at": [
+          {
+            "qualifyingYears": "8",
+            "yearsToBuy": "2"
+          },
+          10
+        ],
+        "after": [
+          {
+            "qualifyingYears": "9",
+            "yearsToBuy": "2"
+          },
+          11
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,59 @@
+{
+  "version": "1.0.0",
+  "sourceVersion": "calculator-kit-1.1.0",
+  "shared": [
+    "calc-kit.js",
+    "tools/calculator-kit/calc-kit.css",
+    "tools/calculator-kit/runtime/json-schema-check.mjs",
+    "tools/calculator-kit/runtime/numeric.mjs",
+    "tools/calculator-kit/runtime/calendar.mjs",
+    "tools/calculator-kit/runtime/guardrails.mjs",
+    "tools/calculator-kit/runtime/primitives.mjs",
+    "tools/calculator-kit/runtime/validate.mjs",
+    "tools/calculator-kit/runtime/engine.mjs",
+    "tools/calculator-kit/runtime/runtime-ui.mjs"
+  ],
+  "artifacts": [
+    "calc-descriptor.js",
+    "tools/calculator-kit/descriptor.json",
+    "tools/calculator-kit/calculator-kit.lock.json",
+    "tools/oracles/index.json"
+  ],
+  "checks": {
+    "amountInput": {
+      "kind": "amount",
+      "basis": "UK-NSP-AMOUNT-001: Custom Class 3 cost in GBP (2 decimals, dot decimal, optional comma grouping, max £100,000.00)",
+      "regional": true
+    },
+    "qualifyingYearsField": {
+      "kind": "field",
+      "basis": "UK-NSP-FIELD-QUAL-001: Qualifying years accepts integers 0..50 and retracts on invalid inputs",
+      "regional": true
+    },
+    "yearsToBuyField": {
+      "kind": "field",
+      "basis": "UK-NSP-FIELD-BUY-001: Missing Class 3 years to buy accepts integers 1..35 (UK-STATE-PENSION-NI-P2-001)",
+      "regional": true
+    },
+    "customCostField": {
+      "kind": "field",
+      "basis": "UK-NSP-FIELD-COST-001: Optional custom total cost overrides standard cost or falls back to auto when empty",
+      "regional": true
+    },
+    "tenYearMinBoundary": {
+      "kind": "boundary",
+      "basis": "UK-NSP-BOUNDARY-10Y: New State Pension requires at least 10 qualifying years",
+      "regional": true
+    },
+    "thirtyFiveYearCapBoundary": {
+      "kind": "boundary",
+      "basis": "UK-NSP-BOUNDARY-35Y: New State Pension caps at 35 qualifying years (£241.30/wk)",
+      "regional": true
+    },
+    "unlockMinimumBoundary": {
+      "kind": "boundary",
+      "basis": "UK-NSP-BOUNDARY-UNLOCK: Buying 2 years crosses the 10-year minimum threshold between 7 and 8 existing years",
+      "regional": true
+    }
+  }
+}

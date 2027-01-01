@@ -387,10 +387,114 @@ test('UK State Pension Class 3 NI payback calculations and edge cases', () => {
   assert.equal(partial.isCustomCost, true);
   assert.equal(partial.defaultCost, 923);
 
-  // 7. Hash round-trip and invalid clamping
+  // 7. Hash round-trip and invalid clamping (LAW-SPEC §3.1 allows 0..50 qualifying years, capped at 35 for pension)
   const hash = buildHashState({ currentYears: 22, yearsToBuy: 4, taxRate: 40, taxYear: 2025, customCost: 1200.5 });
   const parsed = parseHashState(hash);
   assert.deepEqual(parsed, { schemaVersion: 1, currentYears: 22, yearsToBuy: 4, taxRate: 40, taxYear: 2025, customCost: 1200.5 });
   const clamped = parseHashState('#years=99&buy=-5&tax=999&ty=1999&cost=-10');
-  assert.deepEqual(clamped, { schemaVersion: 1, currentYears: 35, yearsToBuy: 1, taxRate: 0, taxYear: 2026, customCost: null });
+  assert.deepEqual(clamped, { schemaVersion: 1, currentYears: 50, yearsToBuy: 1, taxRate: 0, taxYear: 2026, customCost: null });
+});
+
+test('calculator-kit descriptor, independent Oracles, LAW_META, and reviewDue banner logic', () => {
+  const app = createRequire(import.meta.url)('../app.js');
+  const CK = createRequire(import.meta.url)('../calc-kit.js');
+  const DESC = createRequire(import.meta.url)('../calc-descriptor.js');
+  const oracleDoc = JSON.parse(read('tools/oracles/index.json'));
+  const engine = CK.createCalculatorEngine(DESC);
+
+  assert.equal(app.LAW_META.region, 'GB');
+  assert.equal(app.LAW_META.effectiveFrom, '2026-04-06');
+  assert.equal(app.LAW_META.effectiveTo, '2027-04-05');
+  assert.equal(app.LAW_META.reviewDue, '2027-04-01');
+  assert.equal(app.LAW_META.timeZone, 'Europe/London');
+  assert.equal(app.checkReviewDue(new Date('2027-04-01T12:00:00Z')).due, false);
+  assert.equal(app.checkReviewDue(new Date('2027-04-02T12:00:00Z')).due, true);
+
+  for (const oc of oracleDoc.cases) {
+    const res = engine.evaluate(oc.input, { evaluationDate: oc.evaluationDate });
+    assert.equal(res.actionsAllowed, true, oc.id + ' should succeed');
+    for (const [k, exp] of Object.entries(oc.expected)) {
+      const got = typeof res.snapshot.outputs[k] === 'bigint'
+        ? res.snapshot.outputs[k].toString()
+        : res.snapshot.outputs[k];
+      assert.equal(got, exp, `${oc.id}.${k}`);
+    }
+  }
+
+  // Invalid inputs must retract instead of silently clamping (UK-STATE-PENSION-NI-P2-001)
+  for (const bad of [
+    { qualifyingYears: '25', yearsToBuy: '-1', taxRate: '0', customCostPence: '' },
+    { qualifyingYears: '25', yearsToBuy: '0', taxRate: '0', customCostPence: '' },
+    { qualifyingYears: '25', yearsToBuy: '1.5', taxRate: '0', customCostPence: '' },
+    { qualifyingYears: '51', yearsToBuy: '3', taxRate: '0', customCostPence: '' },
+    { qualifyingYears: '25', yearsToBuy: '3', taxRate: '0', customCostPence: '-5' }
+  ]) {
+    const res = engine.evaluate(bad, { evaluationDate: '2026-04-06' });
+    assert.equal(res.actionsAllowed, false, JSON.stringify(bad) + ' must retract');
+  }
+
+  // LAW-SPEC Case 5: 40 qualifying years accepted and capped at 35/35 (£241.30/wk)
+  const c40 = app.calculateBreakdown({ currentYears: 40, yearsToBuy: 3, taxRate: 0, taxYear: 2026, customCost: null });
+  assert.equal(c40.effectiveBefore, 35);
+  assert.equal(c40.weeklyBefore, 241.3);
+  assert.equal(c40.alreadyFull, true);
+  assert.equal(c40.wastedYears, 8);
+});
+
+test('non-destructive v1 <-> v2 storage migration and rollback preservation', () => {
+  const {
+    LEGACY_STORAGE_KEY,
+    STORAGE_KEY_V2,
+    migrateStorageV1ToV2,
+    projectV2ToV1
+  } = createRequire(import.meta.url)('../app.js');
+
+  function memStore(init = {}) {
+    const m = new Map(Object.entries(init));
+    return {
+      getItem: k => (m.has(k) ? m.get(k) : null),
+      setItem: (k, v) => m.set(String(k), String(v)),
+      removeItem: k => m.delete(k)
+    };
+  }
+
+  // 1. Clean v1 -> v2 migration preserves v1 untouched
+  const v1 = { schemaVersion: 1, currentYears: 22, yearsToBuy: 4, taxRate: 20, taxYear: 2025, customCost: 1200.5 };
+  const s1 = memStore({ [LEGACY_STORAGE_KEY]: JSON.stringify(v1) });
+  const r1 = migrateStorageV1ToV2(s1);
+  assert.equal(r1.status, 'migrated');
+  assert.deepEqual(r1.state, { ...v1, schemaVersion: 2 });
+  assert.deepEqual(JSON.parse(s1.getItem(LEGACY_STORAGE_KEY)), v1);
+
+  // 2. Idempotent second run
+  assert.equal(migrateStorageV1ToV2(s1).status, 'already-v2');
+
+  // 3. Lossless edit in v2 -> project back to v1 -> remove v2 -> re-upgrade v2
+  const editedV2 = { ...r1.state, yearsToBuy: 6, customCost: null };
+  const proj = projectV2ToV1(editedV2);
+  assert.equal(proj.lossless, true);
+  s1.setItem(STORAGE_KEY_V2, JSON.stringify(editedV2));
+  s1.setItem(LEGACY_STORAGE_KEY, JSON.stringify(proj.v1State));
+  s1.removeItem(STORAGE_KEY_V2);
+  const reup = migrateStorageV1ToV2(s1);
+  assert.equal(reup.status, 'migrated');
+  assert.deepEqual(reup.state, editedV2);
+
+  // 4. Corrupt v2 and future schemaVersion v2 are never overwritten by v1
+  const sCorrupt = memStore({ [LEGACY_STORAGE_KEY]: JSON.stringify(v1), [STORAGE_KEY_V2]: '{bad' });
+  assert.equal(migrateStorageV1ToV2(sCorrupt).status, 'corrupt-v2-preserved');
+  assert.equal(sCorrupt.getItem(STORAGE_KEY_V2), '{bad');
+
+  const future = { ...v1, schemaVersion: 9 };
+  const sFuture = memStore({ [LEGACY_STORAGE_KEY]: JSON.stringify(v1), [STORAGE_KEY_V2]: JSON.stringify(future) });
+  assert.equal(migrateStorageV1ToV2(sFuture).status, 'unsupported-future-schema-preserved');
+  assert.deepEqual(JSON.parse(sFuture.getItem(STORAGE_KEY_V2)), future);
+});
+
+test('Help Share this app button and data-region GB are preserved', () => {
+  const html = read('index.html');
+  assert.match(html, /<html[^>]*\bdata-region="GB"/);
+  assert.match(html, /id="helpShareApp"/);
+  assert.match(read('app.js'), /helpShareApp/);
+  assert.match(read('locales.js'), /"shareApp"\s*:/);
 });

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html data-region="GB" lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -17,6 +17,8 @@
   <link rel="stylesheet" href="./style.css">
   <script defer src="./version.js"></script>
   <script defer src="./locales.js"></script>
+  <script defer src="./calc-kit.js"></script>
+  <script defer src="./calc-descriptor.js"></script>
   <script defer src="./app.js"></script>
   <script defer src="./site.js"></script>
   <script defer src="./download.js"></script>
@@ -41,13 +43,17 @@
       <button id="reloadApp" type="button">Reset &amp; reload</button>
     </aside>
 
-    <section class="card result-card" aria-live="polite">
+    <aside id="lawReviewBanner" class="law-review-banner" role="status" hidden>
+      <span id="lawReviewText">GOV.UK rate review due (2027-04-01). Verify current tax-year rates on GOV.UK before making payments.</span>
+    </aside>
+
+    <section id="resultCard" class="card result-card" aria-live="polite">
       <div class="card-head">
         <span class="eyebrow" data-text="paybackEyebrow">Estimated payback period</span>
-        <span id="rateRuleBadge" class="rule-pill">2026/27 Class 3 · 1/35th</span>
+        <span id="rateRuleBadge" class="rule-pill">2026/27 Class 3 · 1/35th rule</span>
       </div>
       <output id="paybackOut" class="hero-value" dir="ltr">2 yrs 8 mos</output>
-      <p id="paybackSub" class="hero-sub">32 months (2.67 yrs) of pension to recover cost</p>
+      <p id="paybackSub" class="hero-sub">32 months (2.67 yrs) gross (0% tax) to break even</p>
       <p id="statusNote" class="status-note" hidden></p>
 
       <div class="metrics-grid">
@@ -58,7 +64,7 @@
         </div>
         <div class="metric">
           <span class="metric-label" data-text="gainLabel">Net uplift / yr</span>
-          <strong id="gainYearOut" class="metric-val" dir="ltr">+£1,075.50</strong>
+          <strong id="gainYearOut" class="metric-val" dir="ltr">+£1,075.51</strong>
           <span id="gainWeekOut" class="metric-sub" dir="ltr">+£20.68/wk</span>
         </div>
         <div class="metric">
@@ -90,28 +96,34 @@
     </section>
 
     <section class="card controls-card" aria-label="Calculator inputs">
-      <div class="control-row">
-        <div class="control-info">
-          <label for="currentYears" data-text="yearsOnRecordLabel">Qualifying years on record</label>
-          <small data-text="yearsOnRecordHint">Full new State Pension needs 35 years (10-year minimum).</small>
+      <div class="control-group">
+        <div class="control-row">
+          <div class="control-info">
+            <label for="currentYears" data-text="yearsOnRecordLabel">Qualifying years on record</label>
+            <small data-text="yearsOnRecordHint">Full new State Pension needs 35 years (10-year minimum).</small>
+          </div>
+          <div class="stepper">
+            <button id="yearsMinus" type="button" aria-label="Decrease qualifying years">−</button>
+            <input id="currentYears" type="number" min="0" max="50" step="1" inputmode="numeric" value="25">
+            <button id="yearsPlus" type="button" aria-label="Increase qualifying years">+</button>
+          </div>
         </div>
-        <div class="stepper">
-          <button id="yearsMinus" type="button" aria-label="Decrease qualifying years">−</button>
-          <input id="currentYears" type="number" min="0" max="35" step="1" inputmode="numeric" value="25">
-          <button id="yearsPlus" type="button" aria-label="Increase qualifying years">+</button>
-        </div>
+        <small id="currentYearsErr" class="field-error" role="alert" hidden></small>
       </div>
 
-      <div class="control-row">
-        <div class="control-info">
-          <label for="yearsToBuy" data-text="yearsToBuyLabel">Missing Class 3 years to buy</label>
-          <small data-text="yearsToBuyHint">Each qualifying year adds 1/35th of the full weekly rate.</small>
+      <div class="control-group">
+        <div class="control-row">
+          <div class="control-info">
+            <label for="yearsToBuy" data-text="yearsToBuyLabel">Missing Class 3 years to buy</label>
+            <small data-text="yearsToBuyHint">Each qualifying year adds 1/35th of the full weekly rate.</small>
+          </div>
+          <div class="stepper">
+            <button id="buyMinus" type="button" aria-label="Decrease years to buy">−</button>
+            <input id="yearsToBuy" type="number" min="1" max="35" step="1" inputmode="numeric" value="3">
+            <button id="buyPlus" type="button" aria-label="Increase years to buy">+</button>
+          </div>
         </div>
-        <div class="stepper">
-          <button id="buyMinus" type="button" aria-label="Decrease years to buy">−</button>
-          <input id="yearsToBuy" type="number" min="1" max="35" step="1" inputmode="numeric" value="3">
-          <button id="buyPlus" type="button" aria-label="Increase years to buy">+</button>
-        </div>
+        <small id="yearsToBuyErr" class="field-error" role="alert" hidden></small>
       </div>
 
       <div class="control-stack">
@@ -134,6 +146,7 @@
         <div class="control-stack">
           <label class="field-label" for="customCost" data-text="customCostLabel">Custom total cost (£, optional)</label>
           <input id="customCost" class="cost-input" type="number" min="0" max="100000" step="0.01" inputmode="decimal" placeholder="Auto (£2,870.40)">
+          <small id="customCostErr" class="field-error" role="alert" hidden></small>
         </div>
       </div>
     </section>

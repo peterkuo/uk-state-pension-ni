@@ -1,22 +1,67 @@
 'use strict';
 
+// Single-engine adapter backed by calculator-kit (calc-kit.js + calc-descriptor.js).
+const CK = (typeof module !== 'undefined' && module.exports)
+  ? require('./calc-kit.js')
+  : globalThis.CalculatorKit;
+const DESC = (typeof module !== 'undefined' && module.exports)
+  ? require('./calc-descriptor.js')
+  : globalThis.CalculatorDescriptor;
+
+if (!CK || !DESC) {
+  throw new Error('uk-state-pension-ni: calc-kit.js and calc-descriptor.js must load before app.js');
+}
+
+const CALC_ENGINE = CK.createCalculatorEngine(DESC);
+
+const LAW_META = Object.freeze({
+  region: DESC.LAW_META.region,
+  jurisdiction: DESC.LAW_META.jurisdiction,
+  taxYear: DESC.LAW_META.taxYear,
+  effectiveFrom: DESC.LAW_META.effectiveFrom,
+  effectiveTo: DESC.LAW_META.effectiveTo,
+  reviewDue: DESC.LAW_META.reviewDue,
+  authority: DESC.LAW_META.authority,
+  officialUrl: DESC.LAW_META.officialUrl,
+  checkedAt: DESC.LAW_META.checkedAt,
+  timeZone: DESC.LAW_META.timeZone,
+  sources: DESC.LAW_META.sources
+});
+
 // GOV.UK new State Pension and Class 3 voluntary National Insurance rate presets.
-const NI_RATES = {
-  2026: { label: '2026/27', fullWeeklyPension: 241.30, class3Weekly: 18.40, weeksPerYear: 52 },
-  2025: { label: '2025/26', fullWeeklyPension: 230.25, class3Weekly: 17.75, weeksPerYear: 52 }
-};
+const NI_RATES = Object.freeze({
+  2026: Object.freeze({
+    label: '2026/27',
+    evaluationDate: '2026-04-06',
+    fullWeeklyPension: Number(DESC.params.uk2026.fullWeeklyPence) / 100,
+    class3Weekly: Number(DESC.params.uk2026.class3WeeklyPence) / 100,
+    weeksPerYear: Number(DESC.params.uk2026.weeksPerYear)
+  }),
+  2025: Object.freeze({
+    label: '2025/26',
+    evaluationDate: '2025-04-06',
+    fullWeeklyPension: Number(DESC.params.uk2025.fullWeeklyPence) / 100,
+    class3Weekly: Number(DESC.params.uk2025.class3WeeklyPence) / 100,
+    weeksPerYear: Number(DESC.params.uk2025.weeksPerYear)
+  })
+});
 
 const FULL_YEARS = 35;
+const MAX_QUALIFYING_YEARS = 50;
 const MIN_QUALIFYING_YEARS = 10;
+const MAX_CUSTOM_COST = 100000;
 const HORIZONS = [5, 10, 15, 20];
-const DEFAULT_STATE = {
+const LEGACY_STORAGE_KEY = 'uk-state-pension-ni.state.v1';
+const STORAGE_KEY_V2 = 'uk-state-pension-ni.state.v2';
+
+const DEFAULT_STATE = Object.freeze({
   schemaVersion: 1,
   currentYears: 25,
   yearsToBuy: 3,
   taxRate: 0,
   taxYear: 2026,
   customCost: null
-};
+});
 
 function clampInt(value, min, max, fallback) {
   const n = Number(value);
@@ -28,16 +73,18 @@ function sanitizeCost(value) {
   if (value === null || value === undefined || value === '') return null;
   const n = Number(value);
   if (!Number.isFinite(n) || n <= 0) return null;
-  return Math.min(100000, Math.round(n * 100) / 100);
+  return Math.min(MAX_CUSTOM_COST, Math.round(n * 100) / 100);
 }
 
-function sanitizeState(raw) {
-  if (!raw || typeof raw !== 'object') return { ...DEFAULT_STATE };
+function sanitizeState(raw, schemaVersion = 1) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return { ...DEFAULT_STATE, schemaVersion };
+  }
   const taxYear = Number(raw.taxYear) === 2025 ? 2025 : 2026;
   const taxRate = [0, 20, 40].includes(Number(raw.taxRate)) ? Number(raw.taxRate) : 0;
   return {
-    schemaVersion: 1,
-    currentYears: clampInt(raw.currentYears, 0, FULL_YEARS, DEFAULT_STATE.currentYears),
+    schemaVersion,
+    currentYears: clampInt(raw.currentYears, 0, MAX_QUALIFYING_YEARS, DEFAULT_STATE.currentYears),
     yearsToBuy: clampInt(raw.yearsToBuy, 1, FULL_YEARS, DEFAULT_STATE.yearsToBuy),
     taxRate,
     taxYear,
@@ -45,65 +92,159 @@ function sanitizeState(raw) {
   };
 }
 
-function calculateBreakdown(input) {
-  const s = sanitizeState(input);
-  const rate = NI_RATES[s.taxYear] || NI_RATES[2026];
-  const costPerFullYear = rate.class3Weekly * rate.weeksPerYear;
-  const defaultCost = Math.round(s.yearsToBuy * costPerFullYear * 100) / 100;
-  const totalCost = s.customCost !== null ? s.customCost : defaultCost;
+function isValidPersistedState(raw, expectedVersion) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return false;
+  if (raw.schemaVersion !== expectedVersion) return false;
+  if (!Number.isInteger(raw.currentYears) || raw.currentYears < 0 || raw.currentYears > MAX_QUALIFYING_YEARS) return false;
+  if (!Number.isInteger(raw.yearsToBuy) || raw.yearsToBuy < 1 || raw.yearsToBuy > FULL_YEARS) return false;
+  if (![0, 20, 40].includes(raw.taxRate)) return false;
+  if (![2025, 2026].includes(raw.taxYear)) return false;
+  if (raw.customCost !== null) {
+    if (typeof raw.customCost !== 'number' || !Number.isFinite(raw.customCost) || raw.customCost <= 0 || raw.customCost > MAX_CUSTOM_COST) return false;
+  }
+  return true;
+}
 
-  const effectiveBefore = s.currentYears >= MIN_QUALIFYING_YEARS ? Math.min(s.currentYears, FULL_YEARS) : 0;
-  const rawAfter = s.currentYears + s.yearsToBuy;
-  const cappedAfter = Math.min(rawAfter, FULL_YEARS);
-  const effectiveAfter = cappedAfter >= MIN_QUALIFYING_YEARS ? cappedAfter : 0;
-  const addedEffectiveYears = Math.max(0, effectiveAfter - effectiveBefore);
-  const wastedYears = Math.max(0, rawAfter - FULL_YEARS);
+function projectV2ToV1(v2State) {
+  if (!isValidPersistedState(v2State, 2)) return { lossless: false, v1State: null };
+  const allowed = new Set(['schemaVersion', 'currentYears', 'yearsToBuy', 'taxRate', 'taxYear', 'customCost']);
+  if (Object.keys(v2State).some(k => !allowed.has(k))) return { lossless: false, v1State: null };
+  return {
+    lossless: true,
+    v1State: {
+      schemaVersion: 1,
+      currentYears: v2State.currentYears,
+      yearsToBuy: v2State.yearsToBuy,
+      taxRate: v2State.taxRate,
+      taxYear: v2State.taxYear,
+      customCost: v2State.customCost
+    }
+  };
+}
 
-  const weeklyBefore = (effectiveBefore / FULL_YEARS) * rate.fullWeeklyPension;
-  const weeklyAfter = (effectiveAfter / FULL_YEARS) * rate.fullWeeklyPension;
-  const annualAfter = weeklyAfter * rate.weeksPerYear;
+function transformV1ToV2(v1Raw) {
+  if (!v1Raw || typeof v1Raw !== 'object' || Array.isArray(v1Raw)) {
+    throw new Error('invalid-v1-object');
+  }
+  return sanitizeState(v1Raw, 2);
+}
 
-  const weeklyGrossGain = weeklyAfter - weeklyBefore;
-  const annualGrossGain = weeklyGrossGain * rate.weeksPerYear;
-  const netFactor = 1 - s.taxRate / 100;
-  const weeklyNetGain = weeklyGrossGain * netFactor;
-  const annualNetGain = annualGrossGain * netFactor;
+// Non-destructive v1 -> v2 migration that preserves corrupt or future-version v2 untouched.
+function migrateStorageV1ToV2(storage) {
+  let existingV2Raw = null;
+  try { existingV2Raw = storage.getItem(STORAGE_KEY_V2); } catch { return { status: 'read-error', state: null }; }
+  if (existingV2Raw !== null) {
+    let parsedV2;
+    try { parsedV2 = JSON.parse(existingV2Raw); } catch { return { status: 'corrupt-v2-preserved', state: null }; }
+    if (typeof parsedV2?.schemaVersion === 'number' && parsedV2.schemaVersion > 2) {
+      return { status: 'unsupported-future-schema-preserved', state: null };
+    }
+    if (isValidPersistedState(parsedV2, 2)) {
+      return { status: 'already-v2', state: parsedV2 };
+    }
+    return { status: 'invalid-v2-preserved', state: null };
+  }
+  let rawV1 = null;
+  try { rawV1 = storage.getItem(LEGACY_STORAGE_KEY); } catch { return { status: 'read-error', state: null }; }
+  if (rawV1 === null) return { status: 'empty', state: null };
+  let parsedV1;
+  try { parsedV1 = JSON.parse(rawV1); } catch { return { status: 'invalid-v1-preserved', state: null }; }
+  let candidate;
+  try { candidate = transformV1ToV2(parsedV1); } catch { return { status: 'transform-failed-preserved', state: null }; }
+  if (!isValidPersistedState(candidate, 2)) return { status: 'validation-failed-preserved', state: null };
+  const serialized = JSON.stringify(candidate);
+  try {
+    if (storage.getItem(STORAGE_KEY_V2) !== null) return { status: 'concurrent-v2-preserved', state: null };
+    storage.setItem(STORAGE_KEY_V2, serialized);
+    const back = storage.getItem(STORAGE_KEY_V2);
+    if (back !== serialized) return { status: 'readback-mismatch-preserved', state: null };
+  } catch {
+    return { status: 'write-error-preserved', state: null };
+  }
+  return { status: 'migrated', state: candidate };
+}
 
-  const paybackYears = annualNetGain > 0 ? totalCost / annualNetGain : Infinity;
-  const paybackMonths = Number.isFinite(paybackYears) ? Math.round(paybackYears * 12) : Infinity;
+function evalWithKit(rawInputs, taxYear, nowDate) {
+  const rate = NI_RATES[taxYear === 2025 ? 2025 : 2026];
+  return CALC_ENGINE.evaluate(
+    {
+      qualifyingYears: String(rawInputs.qualifyingYears ?? ''),
+      yearsToBuy: String(rawInputs.yearsToBuy ?? ''),
+      taxRate: String(rawInputs.taxRate ?? '0'),
+      customCostPence: rawInputs.customCostPence === null || rawInputs.customCostPence === undefined ? '' : String(rawInputs.customCostPence)
+    },
+    { evaluationDate: rate.evaluationDate, now: nowDate || new Date() }
+  );
+}
 
-  const horizons = HORIZONS.map(years => ({
-    years,
-    netGain: annualNetGain * years - totalCost
-  }));
+function formatBreakdownFromKit(kitRes, s, rate) {
+  const o = kitRes.snapshot.outputs;
+  const fullWeeklyPence = BigInt(Math.round(rate.fullWeeklyPension * 100));
+  const netPct = BigInt(100 - s.taxRate);
+  const netAnnualNum = o.addedEffectiveYears * fullWeeklyPence * BigInt(rate.weeksPerYear) * netPct;
+  const exactPaybackYears = o.hasPayback
+    ? (Number(o.totalCostPence) * 3500) / Number(netAnnualNum)
+    : Infinity;
 
   return {
     state: s,
     rate,
-    costPerFullYear,
-    defaultCost,
-    totalCost,
-    isCustomCost: s.customCost !== null,
-    effectiveBefore,
-    cappedAfter,
-    effectiveAfter,
-    addedEffectiveYears,
-    wastedYears,
-    unlockedMinimum: s.currentYears < MIN_QUALIFYING_YEARS && cappedAfter >= MIN_QUALIFYING_YEARS,
-    belowMinimum: cappedAfter < MIN_QUALIFYING_YEARS,
-    alreadyFull: s.currentYears >= FULL_YEARS,
-    weeklyBefore,
-    weeklyAfter,
-    annualAfter,
-    weeklyGrossGain,
-    annualGrossGain,
-    weeklyNetGain,
-    annualNetGain,
-    paybackYears,
-    paybackMonths,
-    fullPct: (effectiveAfter / FULL_YEARS) * 100,
-    horizons
+    ruleSetId: kitRes.snapshot.ruleSetId,
+    evaluationDate: kitRes.snapshot.evaluationDate,
+    reviewNotice: kitRes.snapshot.reviewNotice,
+    costPerFullYear: Number(o.costPerFullYearPence) / 100,
+    defaultCost: Number(o.defaultCostPence) / 100,
+    totalCost: Number(o.totalCostPence) / 100,
+    isCustomCost: Boolean(o.isCustomCost),
+    effectiveBefore: Number(o.effectiveBefore),
+    cappedAfter: Number(o.cappedAfter),
+    effectiveAfter: Number(o.effectiveAfter),
+    addedEffectiveYears: Number(o.addedEffectiveYears),
+    wastedYears: Number(o.wastedYears),
+    unlockedMinimum: Boolean(o.unlockedMinimum),
+    belowMinimum: Boolean(o.belowMinimum),
+    alreadyFull: Boolean(o.alreadyFull),
+    weeklyBefore: Number(o.currentWeeklyPensionPence) / 100,
+    annualBefore: Number(o.currentAnnualPensionPence) / 100,
+    weeklyAfter: Number(o.weeklyPensionPence) / 100,
+    annualAfter: Number(o.annualPensionPence) / 100,
+    weeklyGrossGain: Number(o.weeklyGrossGainPence) / 100,
+    annualGrossGain: Number(o.annualGrossGainPence) / 100,
+    weeklyNetGain: Number(o.weeklyNetGainPence) / 100,
+    annualNetGain: Number(o.annualNetGainPence) / 100,
+    paybackYears: exactPaybackYears,
+    paybackYearsRounded: o.hasPayback ? Number(o.paybackYearsHundredths) / 100 : Infinity,
+    paybackMonths: o.hasPayback ? Number(o.paybackMonths) : Infinity,
+    fullPct: Number(o.fullPensionBps) / 100,
+    horizons: HORIZONS.map(years => ({
+      years,
+      netGain: Number(o[`horizon${years}NetPence`]) / 100
+    })),
+    penceOutputs: o
   };
+}
+
+function calculateBreakdown(input, options = {}) {
+  const s = sanitizeState(input, 1);
+  const rate = NI_RATES[s.taxYear] || NI_RATES[2026];
+  const kitRes = evalWithKit(
+    {
+      qualifyingYears: s.currentYears,
+      yearsToBuy: s.yearsToBuy,
+      taxRate: s.taxRate,
+      customCostPence: s.customCost !== null ? s.customCost.toFixed(2) : ''
+    },
+    s.taxYear,
+    options.now
+  );
+  if (!kitRes.actionsAllowed) {
+    throw new Error(`calculator-kit rejected sanitized state: ${kitRes.errorField}:${kitRes.reason}`);
+  }
+  return formatBreakdownFromKit(kitRes, s, rate);
+}
+
+function checkReviewDue(now = new Date()) {
+  return CK.checkLawReviewDue(LAW_META, now);
 }
 
 function parseHashState(hashText) {
@@ -117,11 +258,11 @@ function parseHashState(hashText) {
     taxRate: params.get('tax'),
     taxYear: params.get('ty'),
     customCost: params.get('cost')
-  });
+  }, 1);
 }
 
 function buildHashState(state) {
-  const s = sanitizeState(state);
+  const s = sanitizeState(state, 1);
   const params = new URLSearchParams();
   params.set('years', String(s.currentYears));
   params.set('buy', String(s.yearsToBuy));
@@ -141,8 +282,8 @@ function formatGBP(amount, decimals = 2) {
 }
 
 function formatPaybackDuration(months) {
-  if (!Number.isFinite(months)) return 'No payback';
-  if (months <= 0) return 'Immediate';
+  if (!Number.isFinite(months) || months < 0) return 'No payback';
+  if (months === 0) return 'Immediate';
   const yrs = Math.floor(months / 12);
   const mos = months % 12;
   if (yrs === 0) return mos + (mos === 1 ? ' mo' : ' mos');
@@ -150,12 +291,52 @@ function formatPaybackDuration(months) {
   return yrs + (yrs === 1 ? ' yr ' : ' yrs ') + mos + (mos === 1 ? ' mo' : ' mos');
 }
 
+async function copyWithSelection(text) {
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      return;
+    }
+  } catch { /* Fall back to hidden textarea copy below. */ }
+  const field = document.createElement('textarea');
+  const focus = document.activeElement;
+  field.value = text;
+  field.readOnly = true;
+  field.style.cssText = 'position:fixed;top:0;left:0;opacity:0;pointer-events:none';
+  try {
+    (document.querySelector('dialog:modal') || document.body).append(field);
+    field.focus({ preventScroll: true });
+    field.select();
+    if (!document.execCommand('copy')) throw new Error('Copy unavailable');
+  } finally {
+    field.remove();
+    focus?.focus({ preventScroll: true });
+  }
+}
+
 if (typeof document !== 'undefined') {
   const el = id => document.getElementById(id);
-  const STORAGE_KEY = 'uk-state-pension-ni.state.v1';
   const dialog = document.querySelector('dialog');
   const toast = el('toast');
   let toastTimer = 0;
+
+  const FIELD_ERRORS = {
+    qualifyingYears: {
+      inputId: 'currentYears',
+      errorId: 'currentYearsErr',
+      message: 'Enter a whole number from 0 to 50 qualifying years.'
+    },
+    yearsToBuy: {
+      inputId: 'yearsToBuy',
+      errorId: 'yearsToBuyErr',
+      message: 'Enter a whole number from 1 to 35 Class 3 years to buy.'
+    },
+    customCostPence: {
+      inputId: 'customCost',
+      errorId: 'customCostErr',
+      message: 'Enter a valid amount between £0.00 and £100,000.00 (up to 2 decimal places).'
+    }
+  };
 
   function hideToast() {
     clearTimeout(toastTimer);
@@ -206,10 +387,44 @@ if (typeof document !== 'undefined') {
   window.addEventListener('unhandledrejection', () => {
     showErrorRescue('An unexpected operation failed. You can safely reset and reload.');
   });
+
+  const browserStorage = {
+    getItem(k) { try { return localStorage.getItem(k); } catch { return null; } },
+    setItem(k, v) { try { localStorage.setItem(k, v); } catch {} },
+    removeItem(k) { try { localStorage.removeItem(k); } catch {} }
+  };
+
+  function loadSavedState() {
+    const fromHash = parseHashState(location.hash);
+    if (fromHash) return fromHash;
+    const migrated = migrateStorageV1ToV2(browserStorage);
+    if (migrated.state) return sanitizeState(migrated.state, 1);
+    try {
+      const rawV1 = localStorage.getItem(LEGACY_STORAGE_KEY);
+      if (rawV1) return sanitizeState(JSON.parse(rawV1), 1);
+    } catch {}
+    return { ...DEFAULT_STATE };
+  }
+
+  function saveState(next) {
+    const v2 = sanitizeState(next, 2);
+    const proj = projectV2ToV1(v2);
+    try { localStorage.setItem(STORAGE_KEY_V2, JSON.stringify(v2)); } catch {}
+    if (proj.lossless && proj.v1State) {
+      try { localStorage.setItem(LEGACY_STORAGE_KEY, JSON.stringify(proj.v1State)); } catch {}
+    }
+  }
+
+  let state = loadSavedState();
+  let drafts = { qualifyingYears: null, yearsToBuy: null, customCostPence: null };
+  let activeErrorField = null;
+
   if (el('reloadApp')) {
     el('reloadApp').onclick = () => {
-      try { localStorage.removeItem(STORAGE_KEY); } catch {}
+      try { localStorage.removeItem(STORAGE_KEY_V2); } catch {}
+      try { localStorage.removeItem(LEGACY_STORAGE_KEY); } catch {}
       state = { ...DEFAULT_STATE };
+      drafts = { qualifyingYears: null, yearsToBuy: null, customCostPence: null };
       const box = el('errorFallback');
       if (box) box.hidden = true;
       render();
@@ -217,27 +432,8 @@ if (typeof document !== 'undefined') {
     };
   }
 
-  function loadSavedState() {
-    const fromHash = parseHashState(location.hash);
-    if (fromHash) return fromHash;
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (!raw) return { ...DEFAULT_STATE };
-      const parsed = JSON.parse(raw);
-      return sanitizeState(parsed);
-    } catch {
-      return { ...DEFAULT_STATE };
-    }
-  }
-
-  function saveState(next) {
-    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(next)); } catch {}
-  }
-
-  let state = loadSavedState();
-
-  // Global hook used by site.js before applying an installed-mode reload.
   window.hasUnsavedEdits = () =>
+    Boolean(activeErrorField) ||
     state.currentYears !== DEFAULT_STATE.currentYears ||
     state.yearsToBuy !== DEFAULT_STATE.yearsToBuy ||
     state.taxRate !== DEFAULT_STATE.taxRate ||
@@ -247,7 +443,7 @@ if (typeof document !== 'undefined') {
   function renderVersionAndText() {
     const verNode = el('version');
     if (verNode) {
-      const rel = typeof RELEASE === 'string' ? RELEASE : 'v001';
+      const rel = typeof RELEASE === 'string' ? RELEASE : 'v004';
       const by = document.createElement('span');
       by.className = 'byline';
       by.textContent = 'by TaiOne';
@@ -268,12 +464,113 @@ if (typeof document !== 'undefined') {
       const params = new URLSearchParams({ app: 'uk-state-pension-ni', v: ver, lang: 'en' });
       fb.setAttribute('href', 'https://peterkuo.github.io/webApps/feedback/?' + params.toString());
     }
+    const review = checkReviewDue(new Date());
+    const banner = el('lawReviewBanner');
+    if (banner) banner.hidden = !review.due;
+  }
+
+  function clearFieldErrors() {
+    for (const meta of Object.values(FIELD_ERRORS)) {
+      const input = el(meta.inputId);
+      const errNode = el(meta.errorId);
+      if (input) {
+        input.removeAttribute('aria-invalid');
+        input.removeAttribute('aria-errormessage');
+      }
+      if (errNode) {
+        errNode.hidden = true;
+        errNode.textContent = '';
+      }
+    }
+  }
+
+  function syncControls(s, rate) {
+    if (document.activeElement !== el('currentYears') && drafts.qualifyingYears === null) {
+      el('currentYears').value = String(s.currentYears);
+    }
+    if (document.activeElement !== el('yearsToBuy') && drafts.yearsToBuy === null) {
+      el('yearsToBuy').value = String(s.yearsToBuy);
+    }
+    el('yearsMinus').disabled = s.currentYears <= 0;
+    el('yearsPlus').disabled = s.currentYears >= MAX_QUALIFYING_YEARS;
+    el('buyMinus').disabled = s.yearsToBuy <= 1;
+    el('buyPlus').disabled = s.yearsToBuy >= FULL_YEARS;
+
+    el('tax0').setAttribute('aria-pressed', String(s.taxRate === 0));
+    el('tax20').setAttribute('aria-pressed', String(s.taxRate === 20));
+    el('tax40').setAttribute('aria-pressed', String(s.taxRate === 40));
+    el('rate2026').setAttribute('aria-pressed', String(s.taxYear === 2026));
+    el('rate2025').setAttribute('aria-pressed', String(s.taxYear === 2025));
+
+    const stdCost = (s.yearsToBuy * rate.class3Weekly * rate.weeksPerYear);
+    const costInput = el('customCost');
+    costInput.placeholder = `Auto (${formatGBP(stdCost, 2)})`;
+    if (document.activeElement !== costInput && drafts.customCostPence === null) {
+      costInput.value = s.customCost !== null ? String(s.customCost) : '';
+    }
+  }
+
+  function renderRetracted(errorField) {
+    activeErrorField = errorField;
+    clearFieldErrors();
+    const meta = FIELD_ERRORS[errorField] || FIELD_ERRORS.yearsToBuy;
+    const input = el(meta.inputId);
+    const errNode = el(meta.errorId);
+    if (input) {
+      input.setAttribute('aria-invalid', 'true');
+      input.setAttribute('aria-errormessage', meta.errorId);
+    }
+    if (errNode) {
+      errNode.textContent = meta.message;
+      errNode.hidden = false;
+    }
+    el('resultCard').classList.add('is-invalid');
+    el('paybackOut').textContent = '—';
+    el('paybackSub').textContent = 'Fix highlighted input to calculate';
+    el('statusNote').hidden = true;
+    el('statusNote').textContent = '';
+    el('costOut').textContent = '—';
+    el('costSub').textContent = 'Awaiting valid input';
+    el('gainYearOut').textContent = '—';
+    el('gainWeekOut').textContent = '—';
+    el('profit20Out').textContent = '—';
+    el('profit20Sub').textContent = '—';
+    el('pensionOut').textContent = '—';
+    el('meterBase').style.width = '0%';
+    el('meterAdded').style.width = '0%';
+    el('yearsProgress').textContent = '—';
+    el('fullPensionPct').textContent = '—';
+    el('horizonGrid').replaceChildren();
+    el('share').disabled = true;
   }
 
   function render() {
-    const calc = calculateBreakdown(state);
-    state = calc.state;
+    const rate = NI_RATES[state.taxYear] || NI_RATES[2026];
+    const kitRes = evalWithKit(
+      {
+        qualifyingYears: drafts.qualifyingYears !== null ? drafts.qualifyingYears : state.currentYears,
+        yearsToBuy: drafts.yearsToBuy !== null ? drafts.yearsToBuy : state.yearsToBuy,
+        taxRate: state.taxRate,
+        customCostPence: drafts.customCostPence !== null
+          ? drafts.customCostPence
+          : (state.customCost !== null ? state.customCost.toFixed(2) : '')
+      },
+      state.taxYear
+    );
 
+    syncControls(state, rate);
+
+    if (!kitRes.actionsAllowed) {
+      renderRetracted(kitRes.errorField || 'yearsToBuy');
+      return;
+    }
+
+    activeErrorField = null;
+    clearFieldErrors();
+    el('resultCard').classList.remove('is-invalid');
+    el('share').disabled = false;
+
+    const calc = formatBreakdownFromKit(kitRes, state, rate);
     el('rateRuleBadge').textContent = `${calc.rate.label} Class 3 · 1/35th rule`;
 
     if (calc.annualNetGain <= 0) {
@@ -283,14 +580,14 @@ if (typeof document !== 'undefined') {
         : 'Already at the 35-year cap — extra years usually add £0';
     } else {
       el('paybackOut').textContent = formatPaybackDuration(calc.paybackMonths);
-      const yrsExact = calc.paybackYears.toFixed(2);
+      const yrsExact = calc.paybackYearsRounded.toFixed(2);
       const taxText = calc.state.taxRate > 0 ? `after ${calc.state.taxRate}% tax` : 'gross (0% tax)';
       el('paybackSub').textContent = `${calc.paybackMonths} months (${yrsExact} yrs) ${taxText} to break even`;
     }
 
     const note = el('statusNote');
     if (calc.alreadyFull) {
-      note.textContent = 'You already have 35 qualifying years. Buying extra years generally adds nothing unless you have pre-2016 contracting-out deductions (COPE).';
+      note.textContent = 'You already have 35 or more qualifying years. Buying extra years generally adds nothing unless you have pre-2016 contracting-out deductions (COPE).';
       note.hidden = false;
     } else if (calc.belowMinimum) {
       note.textContent = `This top-up reaches ${calc.cappedAfter} years. You need at least 10 qualifying years to receive any UK new State Pension.`;
@@ -323,7 +620,10 @@ if (typeof document !== 'undefined') {
     const addedPct = (calc.addedEffectiveYears / FULL_YEARS) * 100;
     el('meterBase').style.width = `${basePct.toFixed(1)}%`;
     el('meterAdded').style.width = `${addedPct.toFixed(1)}%`;
-    el('yearsProgress').textContent = `${calc.state.currentYears} → ${calc.cappedAfter} of ${FULL_YEARS} qualifying years`;
+    const rawAfter = calc.state.currentYears + calc.state.yearsToBuy;
+    el('yearsProgress').textContent = rawAfter > FULL_YEARS
+      ? `${calc.state.currentYears} → ${rawAfter} yrs (capped at ${FULL_YEARS})`
+      : `${calc.state.currentYears} → ${calc.cappedAfter} of ${FULL_YEARS} qualifying years`;
     el('fullPensionPct').textContent = `${calc.fullPct.toFixed(1)}% of full pension`;
 
     const horizonNodes = calc.horizons.map(item => {
@@ -337,33 +637,10 @@ if (typeof document !== 'undefined') {
       return box;
     });
     el('horizonGrid').replaceChildren(...horizonNodes);
-
-    if (document.activeElement !== el('currentYears')) {
-      el('currentYears').value = String(calc.state.currentYears);
-    }
-    if (document.activeElement !== el('yearsToBuy')) {
-      el('yearsToBuy').value = String(calc.state.yearsToBuy);
-    }
-    el('yearsMinus').disabled = calc.state.currentYears <= 0;
-    el('yearsPlus').disabled = calc.state.currentYears >= FULL_YEARS;
-    el('buyMinus').disabled = calc.state.yearsToBuy <= 1;
-    el('buyPlus').disabled = calc.state.yearsToBuy >= FULL_YEARS;
-
-    el('tax0').setAttribute('aria-pressed', String(calc.state.taxRate === 0));
-    el('tax20').setAttribute('aria-pressed', String(calc.state.taxRate === 20));
-    el('tax40').setAttribute('aria-pressed', String(calc.state.taxRate === 40));
-    el('rate2026').setAttribute('aria-pressed', String(calc.state.taxYear === 2026));
-    el('rate2025').setAttribute('aria-pressed', String(calc.state.taxYear === 2025));
-
-    const costInput = el('customCost');
-    costInput.placeholder = `Auto (${formatGBP(calc.defaultCost, 2)})`;
-    if (document.activeElement !== costInput) {
-      costInput.value = calc.state.customCost !== null ? String(calc.state.customCost) : '';
-    }
   }
 
   function commitState(next, syncHash = true) {
-    state = sanitizeState(next);
+    state = sanitizeState(next, 1);
     saveState(state);
     if (syncHash && location.protocol !== 'file:') {
       try { history.replaceState(null, '', buildHashState(state)); } catch {}
@@ -377,27 +654,67 @@ if (typeof document !== 'undefined') {
       ? 'https://peterkuo.github.io/uk-state-pension-ni/' + buildHashState(calc.state)
       : location.origin + location.pathname + buildHashState(calc.state);
     const paybackText = calc.annualNetGain > 0
-      ? `${formatPaybackDuration(calc.paybackMonths)} (${calc.paybackYears.toFixed(2)} yrs)`
+      ? `${formatPaybackDuration(calc.paybackMonths)} (${calc.paybackYearsRounded.toFixed(2)} yrs)`
       : (calc.belowMinimum ? 'no payout (<10 qualifying yrs)' : 'no added payout (at 35-yr cap)');
-    return `UK State Pension NI Top-Up (${calc.rate.label}): Buying ${calc.state.yearsToBuy} yr(s) from ${calc.state.currentYears}→${calc.cappedAfter}/35 yrs costs ${formatGBP(calc.totalCost, 2)}, adds +${formatGBP(calc.annualNetGain, 2)}/yr (${calc.state.taxRate}% tax) → breaks even in ${paybackText}. ${link}`;
+    const rawAfter = calc.state.currentYears + calc.state.yearsToBuy;
+    const progressText = rawAfter > FULL_YEARS
+      ? `${calc.state.currentYears}→${rawAfter} yrs (capped at ${FULL_YEARS})`
+      : `${calc.state.currentYears}→${calc.cappedAfter}/${FULL_YEARS} yrs`;
+    return `UK State Pension NI Top-Up (${calc.rate.label}): Buying ${calc.state.yearsToBuy} yr(s) from ${progressText} costs ${formatGBP(calc.totalCost, 2)}, adds +${formatGBP(calc.annualNetGain, 2)}/yr (${calc.state.taxRate}% tax) → breaks even in ${paybackText}. ${link}`;
   }
 
-  el('yearsMinus').onclick = () => commitState({ ...state, currentYears: state.currentYears - 1 });
-  el('yearsPlus').onclick = () => commitState({ ...state, currentYears: state.currentYears + 1 });
-  el('buyMinus').onclick = () => commitState({ ...state, yearsToBuy: state.yearsToBuy - 1 });
-  el('buyPlus').onclick = () => commitState({ ...state, yearsToBuy: state.yearsToBuy + 1 });
+  function handleDraftInput(fieldKey, rawText, validCommitFn) {
+    drafts[fieldKey] = rawText;
+    const candidate = evalWithKit(
+      {
+        qualifyingYears: drafts.qualifyingYears !== null ? drafts.qualifyingYears : state.currentYears,
+        yearsToBuy: drafts.yearsToBuy !== null ? drafts.yearsToBuy : state.yearsToBuy,
+        taxRate: state.taxRate,
+        customCostPence: drafts.customCostPence !== null
+          ? drafts.customCostPence
+          : (state.customCost !== null ? state.customCost.toFixed(2) : '')
+      },
+      state.taxYear
+    );
+    if (candidate.actionsAllowed) {
+      validCommitFn(rawText);
+    } else {
+      render();
+    }
+  }
+
+  el('yearsMinus').onclick = () => {
+    drafts.qualifyingYears = null;
+    commitState({ ...state, currentYears: state.currentYears - 1 });
+  };
+  el('yearsPlus').onclick = () => {
+    drafts.qualifyingYears = null;
+    commitState({ ...state, currentYears: state.currentYears + 1 });
+  };
+  el('buyMinus').onclick = () => {
+    drafts.yearsToBuy = null;
+    commitState({ ...state, yearsToBuy: state.yearsToBuy - 1 });
+  };
+  el('buyPlus').onclick = () => {
+    drafts.yearsToBuy = null;
+    commitState({ ...state, yearsToBuy: state.yearsToBuy + 1 });
+  };
 
   el('currentYears').oninput = () => {
     const raw = el('currentYears').value.trim();
-    if (raw === '') return;
-    commitState({ ...state, currentYears: clampInt(raw, 0, FULL_YEARS, state.currentYears) });
+    handleDraftInput('qualifyingYears', raw, val => {
+      drafts.qualifyingYears = null;
+      commitState({ ...state, currentYears: Number(val) });
+    });
   };
   el('currentYears').onblur = () => render();
 
   el('yearsToBuy').oninput = () => {
     const raw = el('yearsToBuy').value.trim();
-    if (raw === '') return;
-    commitState({ ...state, yearsToBuy: clampInt(raw, 1, FULL_YEARS, state.yearsToBuy) });
+    handleDraftInput('yearsToBuy', raw, val => {
+      drafts.yearsToBuy = null;
+      commitState({ ...state, yearsToBuy: Number(val) });
+    });
   };
   el('yearsToBuy').onblur = () => render();
 
@@ -409,11 +726,16 @@ if (typeof document !== 'undefined') {
 
   el('customCost').oninput = () => {
     const raw = el('customCost').value.trim();
-    commitState({ ...state, customCost: raw === '' ? null : sanitizeCost(raw) });
+    handleDraftInput('customCostPence', raw, val => {
+      drafts.customCostPence = null;
+      const n = val === '' ? null : Number(val.replace(/,/g, ''));
+      commitState({ ...state, customCost: n && n > 0 ? Math.round(n * 100) / 100 : null });
+    });
   };
   el('customCost').onblur = () => render();
 
   el('share').onclick = async () => {
+    if (activeErrorField) return;
     const text = buildShareSummary();
     if (typeof navigator.share === 'function') {
       try {
@@ -424,26 +746,55 @@ if (typeof document !== 'undefined') {
         if (err && err.name === 'AbortError') return;
       }
     }
-    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
-      try {
-        await navigator.clipboard.writeText(text);
-        showToast('Summary copied to clipboard.');
-        return;
-      } catch {}
-    }
+    try {
+      await copyWithSelection(text);
+      showToast('Summary copied to clipboard.');
+      return;
+    } catch {}
     showToast('Summary ready in address bar link.');
   };
 
   el('reset').onclick = () => {
     const previous = { ...state };
+    drafts = { qualifyingYears: null, yearsToBuy: null, customCostPence: null };
     commitState({ ...DEFAULT_STATE });
     showToast('Reset to defaults.', {
       durationMs: 4200,
-      onUndo: () => commitState(previous)
+      onUndo: () => {
+        drafts = { qualifyingYears: null, yearsToBuy: null, customCostPence: null };
+        commitState(previous);
+      }
     });
   };
 
   el('help').onclick = () => dialog.showModal();
+
+  const helpShareBtn = el('helpShareApp');
+  if (helpShareBtn && !helpShareBtn.dataset.boundShareApp) {
+    helpShareBtn.dataset.boundShareApp = '1';
+    helpShareBtn.addEventListener('click', async () => {
+      const u = (location.protocol === 'http:' || location.protocol === 'https:')
+        ? (location.origin + location.pathname)
+        : 'https://peterkuo.github.io/uk-state-pension-ni/';
+      const title = document.title || 'UK State Pension NI Top-Up Calc';
+      if (typeof navigator.share === 'function') {
+        try {
+          await navigator.share({ title, url: u });
+          showToast('App link shared.');
+          return;
+        } catch (err) {
+          if (err && err.name === 'AbortError') return;
+        }
+      }
+      try {
+        await copyWithSelection(u);
+        showToast('App link copied.');
+      } catch {
+        showToast('App link ready.');
+      }
+    });
+  }
+
   document.addEventListener('keydown', event => {
     if (event.key === '?' && !dialog.open && !['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName)) {
       dialog.showModal();
@@ -451,7 +802,10 @@ if (typeof document !== 'undefined') {
   });
   window.addEventListener('hashchange', () => {
     const fromHash = parseHashState(location.hash);
-    if (fromHash) commitState(fromHash, false);
+    if (fromHash) {
+      drafts = { qualifyingYears: null, yearsToBuy: null, customCostPence: null };
+      commitState(fromHash, false);
+    }
   });
 
   renderVersionAndText();
@@ -459,19 +813,20 @@ if (typeof document !== 'undefined') {
 }
 
 if (typeof module !== 'undefined') {
-  module.exports = { NI_RATES, DEFAULT_STATE, calculateBreakdown, parseHashState, buildHashState, formatPaybackDuration };
+  module.exports = {
+    LAW_META,
+    NI_RATES,
+    DEFAULT_STATE,
+    LEGACY_STORAGE_KEY,
+    STORAGE_KEY_V2,
+    calculateBreakdown,
+    checkReviewDue,
+    parseHashState,
+    buildHashState,
+    formatPaybackDuration,
+    isValidPersistedState,
+    transformV1ToV2,
+    projectV2ToV1,
+    migrateStorageV1ToV2
+  };
 }
-
-;(() => {
-  const b = typeof document !== 'undefined' && document.getElementById('helpShareApp');
-  if (!b || b.dataset.boundShareApp) return;
-  b.dataset.boundShareApp = '1';
-  b.addEventListener('click', async () => {
-    const u = (location.protocol === 'http:' || location.protocol === 'https:') ? (location.origin + location.pathname) : location.href;
-    const title = document.title || '';
-    try {
-      if (navigator.share) { await navigator.share({ title, url: u }); return; }
-    } catch (e) { if (e && e.name === 'AbortError') return; }
-    try { await navigator.clipboard.writeText(u); } catch { window.prompt('URL', u); }
-  });
-})();

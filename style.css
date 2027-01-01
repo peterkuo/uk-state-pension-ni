@@ -144,6 +144,45 @@ button:disabled { opacity: 0.52; cursor: not-allowed; }
 
 .error-fallback[hidden] { display: none; }
 
+.law-review-banner {
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: var(--warn-bg);
+  border: 1px solid var(--warn-border);
+  color: var(--warn-ink);
+  font-size: 0.84rem;
+  line-height: 1.4;
+}
+
+.law-review-banner[hidden] { display: none; }
+
+.control-group {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+}
+
+.field-error {
+  display: block;
+  color: #8f2323;
+  font-size: 0.8rem;
+  font-weight: 550;
+  line-height: 1.35;
+}
+
+.field-error[hidden] { display: none; }
+
+input[aria-invalid="true"] {
+  border-color: #a63232;
+  background: #fff5f4;
+}
+
+.result-card.is-invalid .hero-value,
+.result-card.is-invalid .metric-val,
+.result-card.is-invalid #pensionOut {
+  color: var(--muted);
+}
+
 .card {
   background: var(--surface);
   border: 1px solid var(--line);
@@ -544,10 +583,18 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 #toast:popover-open, #toast.show { opacity: 1; pointer-events: auto; }
 #toast:not(:popover-open):not(.show) { display: none; }
 
+.help-share-row { margin: 0 0 0.75rem; }
+.help-share-app {
+  width: 100%;
+  background: var(--surface-muted);
+  border: 1px solid var(--line);
+  font-weight: 600;
+}
+
 .toast-undo {
   min-width: 44px;
-  min-height: 36px;
-  padding: 4px 10px;
+  min-height: 44px;
+  padding: 4px 12px;
   border-radius: 999px;
   background: var(--surface);
   color: var(--ink);
@@ -563,6 +610,36 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
   .metric-val { font-size: clamp(0.72rem, 3.2vw, 0.9rem); }
   .control-split { grid-template-columns: 1fr; }
   .segmented button { font-size: 0.78rem; padding: 6px 4px; }
+}
+
+@media (min-width: 920px) {
+  body {
+    align-content: center;
+  }
+  main {
+    width: min(100%, 64rem);
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+    grid-template-areas:
+      "header header"
+      "fallback fallback"
+      "review review"
+      "result controls"
+      "result actions"
+      "disclaimer disclaimer";
+    gap: 14px 16px;
+    align-items: start;
+  }
+  header { grid-area: header; }
+  #errorFallback { grid-area: fallback; }
+  #lawReviewBanner { grid-area: review; }
+  .result-card { grid-area: result; }
+  .controls-card { grid-area: controls; }
+  .actions { grid-area: actions; }
+  .disclaimer { grid-area: disclaimer; }
+}
+
+@media (max-width: 600px) {
+  :root { --top-gap: 12px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
